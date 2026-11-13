@@ -13,7 +13,27 @@
 
 ### 1.2. Security Policy
 
-*(State the security goals and policy for the scenario.)*
+- Goal: Confidentiality, Availability and Authentication.
+	- Policy: Evidence is accessible only to authorized personnel, whenever it is needed.
+
+- Goal: Integrity
+	- Policy: Evidence is protected from unauthorized changes, and any tampering can be detected.
+
+- Goal: Containment
+	- Policy: Evidence is handled only in trusted, dedicated environments.
+
+- Goal: Accountability
+	- Policy: Actions are recorded, and records are protected from alteration.
+
+- Goal: Authenticity
+	- Policy: Communications with customers are verified.
+
+- Goal: Least privilege
+	- Policy: Users get only the access their role requires.
+
+- Goal: Isolation
+	- Policy: Data moves in and out of the forensic environment only through controlled channels.
+
 
 ...
 

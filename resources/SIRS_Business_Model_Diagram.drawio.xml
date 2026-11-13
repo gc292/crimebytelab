@@ -5,6 +5,9 @@
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
+        <mxCell id="group-yellow" parent="1" style="rounded=1;arcSize=20;whiteSpace=wrap;html=1;fillColor=#FFD700;fillOpacity=25;strokeColor=#FFD700;strokeWidth=2;dashed=1;" value="" vertex="1">
+          <mxGeometry height="210" width="470" x="190" y="315" as="geometry" />
+        </mxCell>
         <mxCell id="NPTkpR2RGBhZCt4I5mPn-1" parent="1" style="sketch=0;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeColor=#ffffff;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;shape=mxgraph.cisco.buildings.generic_building;labelPerimeter=1;" value="CrimeByte&lt;span style=&quot;background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;Lab&lt;/span&gt;" vertex="1">
           <mxGeometry height="140" width="90" x="540" y="340" as="geometry" />
         </mxCell>
