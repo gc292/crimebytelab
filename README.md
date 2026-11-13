@@ -1,8 +1,4 @@
-# CXX TechArena Esports / NewBurger / CrimeByteLab Project Read Me
-
-*(DELETE ALL INSTRUCTION LINES, like this one, AFTER COMPLETING THEM.)*
-
-*(Replace CXX with your group identifier and keep only your scenario name.)*
+# T58 CrimeByteLab Project Read Me
 
 ## Contents
 
