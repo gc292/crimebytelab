@@ -7,14 +7,9 @@
 ## 1. Design
 
 ### 1.1. Business Model
+![Business Model Diagram](resources/SIRS_Business_Model_Diagram.drawio.png)
 
-*(The business diagram describes the organization and its main relationships and trust boundaries.)*
-
-*(Diagram should be included both in `.png` format, with adequate width, and also `.drawio` source XML format.)*
-
-...
-
-*(Size: 1/2 page.)*
+[XML file](resources/SIRS_Business_Model_Diagram.drawio.xml)
 
 ### 1.2. Security Policy
 
