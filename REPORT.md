@@ -51,7 +51,39 @@
 
 ### 1.4. Security Mechanisms
 
-*(List of mechanisms and respective purpose.)*
+**Confidentiality**
+- Mechanism: Encrypted channels. Purpose: Data in transit can't be read or modified, and both endpoints are authenticated.
+- Mechanism: Encrypted evidence and case files in storage, with one key per case. Purpose: Only actors cleared for a case, on a need-to-know basis, can read its files, and a breach of one case's key exposes no other case.
+- Mechanism: Key management (keys stored separately from the data, access-controlled, rotated). Purpose: Storage encryption stays effective even if the storage itself is compromised.
+- Mechanism: User authentication and RBAC with per-case assignment, least privilege and separation of duties. Purpose: Identify each person accessing the system and grant only the permissions their duties require, so administrators can't read evidence and examiners reach only assigned cases.
+
+**Isolation**
+- Mechanism: Network segmentation into forensic, corporate, DMZ and external zones. Purpose: Limit what a compromise in one zone can reach and keep evidence in the most protected zone.
+- Mechanism: Default-deny filtering between zones. Purpose: Only explicitly allowed flows cross zone boundaries.
+- Mechanism: Controlled transfer path between the corporate and forensic networks (and from external parties). Purpose: Be the only route into or out of the forensic zone, so all data crossing is monitored, logged and checked to detect exfiltration or injection.
+- Mechanism: Malware inspection at the transfer path. Purpose: Stop malicious files entering the forensic zone from outside before they reach examiner systems.
+
+**Integrity**
+- Mechanism: Cryptographic hashes of evidence files, computed at acquisition and verified on every access and transfer. Purpose: Detect any modification of evidence.
+- Mechanism: Write-once/read-only storage for original evidence. Purpose: Preserve originals so only copies are analyzed.
+
+**Authenticity**
+- Mechanism: Certificates issued per entity and server. Purpose: Bind each entity (UNIC, PGJ, TJN, examiners, servers) to a public key vouched for by a trusted authority, so identities and signatures can be verified without pre-shared secrets and compromised identities can be revoked.
+- Mechanism: Mutual authentication for every request or transfer. Purpose: Both sides prove their identity before data is requested, sent or accepted, so evidence and reports reach only legitimate parties and forged requests are rejected.
+- Mechanism: Digital signatures on requests from external entities (UNIC, PGJ), on case reports (examiners) and on reports sent to the TJN. Purpose: The receiver can verify the origin and unchanged content of every request and report.
+- Mechanism: Replay protection (nonces/timestamps). Purpose: Stop an attacker who captured a valid request or report message from resending it.
+
+**Accountability**
+- Mechanism: Unique individual identities, no shared accounts. Purpose: Every action traces to one person.
+- Mechanism: Tamper-evident audit logs (user, action, item, time, origin), stored where the logged user can't alter them. Purpose: Determine and prove who accessed what and in which context, and detect log manipulation.
+- Mechanism: Chain-of-custody records. Purpose: Document every handover of an evidence item.
+- Mechanism: Signed approvals and actions (case assignment, report release, evidence transfers). Purpose: Non-repudiation, so a responsible person can't later deny the action.
+
+**Containment**
+- Mechanism: Isolated analysis environment. Purpose: Malware in evidence can't compromise CrimeByteLab's infrastructure or exfiltrate data.
+- Mechanism: Reimaging workstations after each analysis. Purpose: Undetected malware can't persist across examinations, within or between cases.
+
+Certificates bind each entity and server to a verifiable public key; mutual authentication uses those certificates to prove identities before any exchange; and encrypted channels then carry the authenticated exchange, so that data is only sent to, and accepted from, verified parties and cannot be read or altered in transit.
 
 ...
 
