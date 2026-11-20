@@ -37,9 +37,9 @@
 
 ### 1.3. System Architecture
 
-![System Architecture Diagram](resources/System%20Architecture%20Diagram.drawio.png)
+![System Architecture Diagram](resources/System%20Diagram.drawio.png)
 
-[XML file](resources/System%20Architecture%20Diagram.drawio.xml)
+[XML file](resources/System%20Diagram.drawio.xml)
 
 
 ### 1.4. Security Mechanisms
