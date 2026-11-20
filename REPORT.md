@@ -35,19 +35,12 @@
 	- Policy: Data moves in and out of the forensic environment only through controlled channels.
 
 
-...
-
-*(Size: 1/2 page.)*
-
 ### 1.3. System Architecture
 
-*(System diagram of servers, networks, and the security mechanisms.)*
+![System Architecture Diagram](resources/System%20Architecture%20Diagram.drawio.png)
 
-*(Diagram should be included both in `.png` format, with adequate width, and also `.drawio` source XML format.)*
+[XML file](resources/System%20Architecture%20Diagram.drawio.xml)
 
-...
-
-*(Size: up to 1 page.)*
 
 ### 1.4. Security Mechanisms
 

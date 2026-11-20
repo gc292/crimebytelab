@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="app.diagrams.net">
+  <diagram name="Page-1" id="JC4ijiXwggPeEX0XIFPf">
+    <mxGraphModel dx="2250" dy="802" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="JD9wUS2yr5V8GE7rXdaW-2" parent="1" style="strokeColor=#ffffff;sketch=0;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;shape=mxgraph.cisco.people.pc_man;labelPerimeter=1;" value="" vertex="1">
+          <mxGeometry height="84" width="64" x="-230" y="640" as="geometry" />
+        </mxCell>
+        <mxCell id="JD9wUS2yr5V8GE7rXdaW-6" parent="1" style="whiteSpace=wrap;html=1;aspect=fixed;verticalAlign=top;" value="CrimeByteL&lt;span style=&quot;background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;ab&lt;/span&gt;" vertex="1">
+          <mxGeometry height="730" width="730" x="-440" y="90" as="geometry" />
+        </mxCell>
+        <mxCell id="group-yellow" parent="1" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#FFD700;fillOpacity=25;strokeColor=#FFD700;strokeWidth=2;dashed=1;" value="" vertex="1">
+          <mxGeometry height="605" width="880" x="-305" y="40" as="geometry" />
+        </mxCell>
+        <mxCell id="JD9wUS2yr5V8GE7rXdaW-14" parent="1" style="rounded=1;whiteSpace=wrap;html=1;roundedPerimeter=1;verticalAlign=top;" value="Corporate Network" vertex="1">
+          <mxGeometry height="158" width="410" x="-280.5" y="140" as="geometry" />
+        </mxCell>
+        <mxCell id="JD9wUS2yr5V8GE7rXdaW-15" parent="1" style="rounded=1;whiteSpace=wrap;html=1;roundedPerimeter=1;verticalAlign=top;" value="Forensic Network" vertex="1">
+          <mxGeometry height="158" width="410" x="-270" y="471" as="geometry" />
+        </mxCell>
+        <mxCell id="JD9wUS2yr5V8GE7rXdaW-16" parent="1" style="strokeColor=#ffffff;sketch=0;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;shape=mxgraph.cisco.storage.relational_database;labelPerimeter=1;" value="Database" vertex="1">
+          <mxGeometry height="83" width="53.72" x="-209.99999999999977" y="510" as="geometry" />
+        </mxCell>
+        <mxCell id="JD9wUS2yr5V8GE7rXdaW-17" parent="1" style="sketch=0;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeColor=#ffffff;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;shape=mxgraph.cisco.computers_and_peripherals.ibm_mini_as400;labelPerimeter=1;" value="S&lt;span style=&quot;background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;ervers&lt;/span&gt;" vertex="1">
+          <mxGeometry height="62" width="43" y="531" as="geometry" />
+        </mxCell>
+        <mxCell id="JD9wUS2yr5V8GE7rXdaW-18" parent="1" style="strokeColor=#ffffff;sketch=0;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;shape=mxgraph.cisco.storage.relational_database;labelPerimeter=1;" value="Database" vertex="1">
+          <mxGeometry height="83" width="53.72" x="-209.99999999999977" y="179" as="geometry" />
+        </mxCell>
+        <mxCell id="JD9wUS2yr5V8GE7rXdaW-19" parent="1" style="sketch=0;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeColor=#ffffff;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;shape=mxgraph.cisco.computers_and_peripherals.ibm_mini_as400;labelPerimeter=1;" value="Servers" vertex="1">
+          <mxGeometry height="62" width="43" y="189.5" as="geometry" />
+        </mxCell>
+        <mxCell id="JD9wUS2yr5V8GE7rXdaW-21" edge="1" parent="1" source="JD9wUS2yr5V8GE7rXdaW-20" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="JD9wUS2yr5V8GE7rXdaW-15">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="JD9wUS2yr5V8GE7rXdaW-23" edge="1" parent="1" source="JD9wUS2yr5V8GE7rXdaW-20" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.527;entryY=1.004;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="JD9wUS2yr5V8GE7rXdaW-14">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="JD9wUS2yr5V8GE7rXdaW-20" parent="1" style="strokeColor=#ffffff;sketch=0;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;shape=mxgraph.cisco.security.firewall;labelPerimeter=1;" value="externalfirewall" vertex="1">
+          <mxGeometry height="67" width="28.999999999999996" x="-79.5" y="339.9999999999998" as="geometry" />
+        </mxCell>
+        <mxCell id="JD9wUS2yr5V8GE7rXdaW-27" edge="1" parent="1" source="JD9wUS2yr5V8GE7rXdaW-26" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.952;entryY=0.443;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="JD9wUS2yr5V8GE7rXdaW-14">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="JD9wUS2yr5V8GE7rXdaW-26" parent="1" style="strokeColor=#ffffff;sketch=0;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;shape=mxgraph.cisco.security.firewall;labelPerimeter=1;" value="externalfirewall" vertex="1">
+          <mxGeometry height="67" width="28.999999999999996" x="170" y="176.56" as="geometry" />
+        </mxCell>
+        <mxCell id="JD9wUS2yr5V8GE7rXdaW-31" edge="1" parent="1" source="JD9wUS2yr5V8GE7rXdaW-30" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="JD9wUS2yr5V8GE7rXdaW-15">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="JD9wUS2yr5V8GE7rXdaW-30" parent="1" style="strokeColor=#ffffff;sketch=0;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;shape=mxgraph.cisco.people.mac_woman;labelPerimeter=1;" value="Workstation&lt;div&gt;&lt;br&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="89.75" width="56" x="-93.00000000000023" y="693" as="geometry" />
+        </mxCell>
+        <mxCell id="JD9wUS2yr5V8GE7rXdaW-32" connectable="0" parent="1" style="group" value="" vertex="1">
+          <mxGeometry height="106" width="186" x="370" y="347.27" as="geometry" />
+        </mxCell>
+        <mxCell id="JD9wUS2yr5V8GE7rXdaW-33" parent="JD9wUS2yr5V8GE7rXdaW-32" style="strokeColor=#ffffff;sketch=0;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;shape=mxgraph.cisco.storage.cloud;fontColor=light-dark(#000000,#000000);labelPerimeter=1;" value="" vertex="1">
+          <mxGeometry height="106" width="186" as="geometry" />
+        </mxCell>
+        <mxCell id="JD9wUS2yr5V8GE7rXdaW-34" parent="JD9wUS2yr5V8GE7rXdaW-32" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontColor=light-dark(#000000,#000000);fontStyle=1" value="Internet" vertex="1">
+          <mxGeometry height="30" width="64" x="67" y="42" as="geometry" />
+        </mxCell>
+        <mxCell id="JD9wUS2yr5V8GE7rXdaW-35" parent="1" style="strokeColor=#ffffff;sketch=0;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;shape=mxgraph.cisco.storage.relational_database;labelPerimeter=1;rotation=0;" value="" vertex="1">
+          <mxGeometry height="188" width="53.72" x="454.28" y="159.27" as="geometry" />
+        </mxCell>
+        <mxCell id="JD9wUS2yr5V8GE7rXdaW-36" parent="1" style="strokeColor=#ffffff;sketch=0;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;shape=mxgraph.cisco.storage.relational_database;labelPerimeter=1;rotation=123;" value="" vertex="1">
+          <mxGeometry height="220" width="53.72" x="283.71" y="183.39" as="geometry" />
+        </mxCell>
+        <mxCell id="JD9wUS2yr5V8GE7rXdaW-40" edge="1" parent="1" source="JD9wUS2yr5V8GE7rXdaW-37" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="JD9wUS2yr5V8GE7rXdaW-33">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="JD9wUS2yr5V8GE7rXdaW-37" parent="1" style="sketch=0;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeColor=#ffffff;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;shape=mxgraph.cisco.buildings.generic_building;labelPerimeter=1;" value="&lt;span style=&quot;background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;External Organizations&lt;/span&gt;" vertex="1">
+          <mxGeometry height="136" width="90" x="418" y="650" as="geometry" />
+        </mxCell>
+        <mxCell id="JD9wUS2yr5V8GE7rXdaW-41" edge="1" parent="1" source="JD9wUS2yr5V8GE7rXdaW-33" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=1;entryDx=0;entryDy=0;entryPerimeter=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="JD9wUS2yr5V8GE7rXdaW-26">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="JD9wUS2yr5V8GE7rXdaW-42" parent="1" style="strokeColor=#ffffff;sketch=0;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;shape=mxgraph.cisco.people.mac_woman;labelPerimeter=1;" value="Emplo&lt;span style=&quot;background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;yees&lt;/span&gt;" vertex="1">
+          <mxGeometry height="89.75" width="56" x="454.27999999999975" y="60" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
