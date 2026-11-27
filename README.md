@@ -11,7 +11,7 @@ This README explains how to install, run, and demonstrate the prototype.
 
 ## Installation
 
-The project runs in 8 virtual machines, one per application, on 5 internal networks.
+The project runs in 8 virtual machines on 5 internal networks: 4 Java applications, 3 PostgreSQL databases and 1 firewall.
 [Vagrant](https://developer.hashicorp.com/vagrant) creates them in VirtualBox and [Ansible](https://docs.ansible.com/) configures them.
 Run all commands from the project root.
 
@@ -34,16 +34,26 @@ sudo apt update && sudo apt install vagrant ansible
 
 ### Machines
 
-| Machine | Port | Networks (IP address) |
-|---|---|---|
-| `employee` | 8081 | external (192.168.10.10) |
-| `employee-ui-server` | 8082 | external (192.168.10.11), ui-data (192.168.20.11), perimeter (192.168.30.11) |
-| `session-database` | 8083 | ui-data (192.168.20.12) |
-| `internal-firewall` | 8084 | perimeter (192.168.30.254), internal-servers (192.168.40.254) |
-| `auth-server` | 8085 | internal-servers (192.168.40.11), internal-data (192.168.50.11) |
-| `case-manager-server` | 8086 | internal-servers (192.168.40.12), internal-data (192.168.50.12) |
-| `auth-database` | 8087 | internal-data (192.168.50.21) |
-| `case-manager-database` | 8088 | internal-data (192.168.50.22) |
+| Machine | Runs | Port | Networks (IP address) |
+|---|---|---|---|
+| `employee` | Java app | 8081 | external (192.168.10.10) |
+| `employee-ui-server` | Java app | 8082 | external (192.168.10.11), ui-data (192.168.20.11), perimeter (192.168.30.11) |
+| `session-database` | PostgreSQL | 5432 | ui-data (192.168.20.12) |
+| `internal-firewall` | Routing and firewall rules | - | perimeter (192.168.30.254), internal-servers (192.168.40.254) |
+| `auth-server` | Java app | 8085 | internal-servers (192.168.40.11), internal-data (192.168.50.11) |
+| `case-manager-server` | Java app | 8086 | internal-servers (192.168.40.12), internal-data (192.168.50.12) |
+| `auth-database` | PostgreSQL | 5432 | internal-data (192.168.50.21) |
+| `case-manager-database` | PostgreSQL | 5432 | internal-data (192.168.50.22) |
+
+### Databases
+
+| Machine | Database | User | Allowed client |
+|---|---|---|---|
+| `session-database` | `sessions` | `employee_ui` | `employee-ui-server` |
+| `auth-database` | `auth` | `auth_server` | `auth-server` |
+| `case-manager-database` | `cases` | `case_manager` | `case-manager-server` |
+
+Connections require TLS and a password. The passwords are generated on the first deployment and kept on the host in `.vagrant/secrets/`, which Git ignores.
 
 ## Run
 
@@ -82,6 +92,20 @@ vagrant ssh employee -c "curl -m 5 http://192.168.10.11:8082/health"
 
 The response contains `"status":"ok"`.
 
+### Database contents
+
+The tables, permissions and test rows are in `infra/sql/<machine>/`: `schema.sql` and, optionally, `seed.sql`.
+Ansible runs them on every provision, for example after `vagrant provision auth-database`.
+To check the result:
+
+```sh
+vagrant ssh auth-database -c "sudo -u postgres psql -d auth -c '\dt'"
+vagrant ssh case-manager-database -c "sudo -u postgres psql -d cases -c 'SELECT * FROM cases'"
+```
+
+`CREATE TABLE IF NOT EXISTS` doesn't change existing tables.
+After changing columns, recreate the database machine with `vagrant destroy -f <machine>` and `vagrant up <machine>`.
+
 ### Vagrant commands
 
 | Task | Command |
@@ -96,6 +120,8 @@ The response contains `"status":"ok"`.
 | Shut down, keeping the machines | `vagrant halt` |
 | Delete all machines | `vagrant destroy -f` |
 | Read application logs | `vagrant ssh auth-server -c "sudo journalctl -u crimebytelab"` |
+| List the databases | `vagrant ssh auth-database -c "sudo -u postgres psql -l"` |
+| Read database logs | `vagrant ssh auth-database -c "sudo journalctl -u postgresql@16-main"` |
 | Inspect firewall rules | `vagrant ssh internal-firewall -c "sudo nft list ruleset"` |
 
 ### Networks and firewalls

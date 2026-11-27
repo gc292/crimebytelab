@@ -22,7 +22,7 @@ table inet filter {
 
     chain forward {
         type filter hook forward priority filter; policy drop;
-{% if machine.router | default(false) %}
+{% if machine.role == 'router' %}
 
         ct state established,related accept
         ct state invalid drop

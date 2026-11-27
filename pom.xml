@@ -13,12 +13,8 @@
     <modules>
         <module>employee</module>
         <module>employee-ui-server</module>
-        <module>session-database</module>
-        <module>internal-firewall</module>
         <module>auth-server</module>
         <module>case-manager-server</module>
-        <module>auth-database</module>
-        <module>case-manager-database</module>
     </modules>
 
     <properties>

@@ -2,15 +2,19 @@
 
 box: bento/ubuntu-24.04
 memory_mb: 512
+postgres_version: 16
 
+# role: app (Java server), database (PostgreSQL) or router (only forwards).
 # Every network is a VirtualBox internal network (a /24), invisible to the host.
 machines:
   employee:
+    role: app
     port: 8081
     interfaces:
       external: 192.168.10.10
 
   employee-ui-server:
+    role: app
     port: 8082
     interfaces:
       external: 192.168.10.11
@@ -20,18 +24,21 @@ machines:
       - { to: 192.168.40.0/24, via: 192.168.30.254 }
 
   session-database:
-    port: 8083
+    role: database
+    port: 5432
+    database: sessions
+    db_user: employee_ui
     interfaces:
       ui-data: 192.168.20.12
 
   internal-firewall:
-    port: 8084
-    router: true
+    role: router
     interfaces:
       perimeter: 192.168.30.254
       internal-servers: 192.168.40.254
 
   auth-server:
+    role: app
     port: 8085
     interfaces:
       internal-servers: 192.168.40.11
@@ -40,6 +47,7 @@ machines:
       - { to: 192.168.30.0/24, via: 192.168.40.254 }
 
   case-manager-server:
+    role: app
     port: 8086
     interfaces:
       internal-servers: 192.168.40.12
@@ -48,12 +56,18 @@ machines:
       - { to: 192.168.30.0/24, via: 192.168.40.254 }
 
   auth-database:
-    port: 8087
+    role: database
+    port: 5432
+    database: auth
+    db_user: auth_server
     interfaces:
       internal-data: 192.168.50.21
 
   case-manager-database:
-    port: 8088
+    role: database
+    port: 5432
+    database: cases
+    db_user: case_manager
     interfaces:
       internal-data: 192.168.50.22
 

@@ -6,7 +6,18 @@
     - topology.yml
 
   tasks:
+    - name: Allowed flows reach the database port
+      ansible.builtin.command: >-
+        timeout 5 bash -c
+        '</dev/tcp/{{ machines[item.to].interfaces[item.to_net] }}/{{ machines[item.to].port }}'
+      changed_when: false
+      when: machines[item.to].role == 'database'
+      loop: "{{ flows | selectattr('from', 'equalto', inventory_hostname) }}"
+      loop_control:
+        label: "{{ item.from }} -> {{ item.to }}"
+
     - name: Allowed flows reach the health endpoint
+      when: machines[item.to].role == 'app'
       ansible.builtin.uri:
         url: "http://{{ machines[item.to].interfaces[item.to_net] }}:{{ machines[item.to].port }}/health"
         timeout: 5
@@ -15,11 +26,13 @@
         label: "{{ item.from }} -> {{ item.to }}"
 
     - name: Any other connection to a neighbouring machine is blocked
-      ansible.builtin.uri:
-        url: "http://{{ item.1.value }}:{{ machines[item.0].port }}/health"
-        timeout: 3
+      # routers run no service, so their SSH port is probed instead
+      ansible.builtin.command: >-
+        timeout 3 bash -c
+        '</dev/tcp/{{ item.1.value }}/{{ machines[item.0].port | default(22) }}'
       register: blocked
-      failed_when: blocked.status != -1
+      changed_when: false
+      failed_when: blocked.rc == 0
       # every address on a network this machine is attached to, minus allowed flows
       loop: >-
         {%- set targets = [] -%}

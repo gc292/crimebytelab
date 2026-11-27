@@ -1,0 +1,80 @@
+# Installs PostgreSQL with one database, reachable only by the machines in flows.
+- name: Install PostgreSQL
+  ansible.builtin.apt:
+    name:
+      - "postgresql-{{ postgres_version }}"
+      - python3-psycopg2
+      - acl  # lets Ansible run tasks as the postgres user
+
+- name: Listen on the network
+  ansible.builtin.copy:
+    dest: "/etc/postgresql/{{ postgres_version }}/main/conf.d/crimebytelab.conf"
+    content: |
+      # Access is restricted by pg_hba.conf and the firewall
+      listen_addresses = '*'
+      port = {{ machine.port }}
+      ssl = on
+      password_encryption = 'scram-sha-256'
+    mode: "0644"
+  notify: Restart PostgreSQL
+
+- name: Restrict who can log in
+  ansible.builtin.template:
+    src: ../templates/pg_hba.conf.j2
+    dest: "/etc/postgresql/{{ postgres_version }}/main/pg_hba.conf"
+    owner: postgres
+    group: postgres
+    mode: "0640"
+  notify: Restart PostgreSQL
+
+- name: Apply pending database changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Start PostgreSQL
+  ansible.builtin.systemd_service:
+    name: "postgresql@{{ postgres_version }}-main"
+    state: started
+
+- name: Create the database user
+  community.postgresql.postgresql_user:
+    name: "{{ machine.db_user }}"
+    # generated once and kept on the host, outside Git
+    password: >-
+      {{ lookup('ansible.builtin.password',
+                playbook_dir ~ '/../.vagrant/secrets/' ~ inventory_hostname,
+                length=32, chars=['ascii_letters', 'digits']) }}
+  become_user: postgres
+  no_log: true
+
+- name: Create the database
+  community.postgresql.postgresql_db:
+    name: "{{ machine.database }}"
+    # not the application user, which only gets what schema.sql grants
+    owner: postgres
+  become_user: postgres
+
+- name: Create the SQL directory
+  ansible.builtin.file:
+    path: /var/lib/postgresql/crimebytelab
+    state: directory
+    owner: postgres
+    group: postgres
+    mode: "0750"
+
+- name: Copy the SQL files
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/sql/{{ inventory_hostname }}/"
+    dest: /var/lib/postgresql/crimebytelab/
+    owner: postgres
+    group: postgres
+    mode: "0640"
+
+# sorted by name, so schema.sql runs before seed.sql
+- name: Create the tables and initial rows
+  community.postgresql.postgresql_script:
+    db: "{{ machine.database }}"
+    path: "/var/lib/postgresql/crimebytelab/{{ item }}"
+  become_user: postgres
+  loop: >-
+    {{ query('ansible.builtin.fileglob', playbook_dir ~ '/sql/' ~ inventory_hostname ~ '/*.sql')
+       | map('basename') | sort }}
