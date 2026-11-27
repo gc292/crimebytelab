@@ -4,7 +4,20 @@ box: bento/ubuntu-24.04
 memory_mb: 512
 postgres_version: 16
 
-# role: app (Java server), database (PostgreSQL) or router (only forwards).
+# role: app      = nginx (TLS, mutual authentication) in front of the Java service
+#       database = PostgreSQL, reachable only over TLS with a password
+#       router   = only forwards and filters (the gateway); no service, no certificate
+# `port` is the port the machine exposes on its network: nginx for an app, PostgreSQL
+# for a database. Routers have none.
+
+# On an app machine the Java service listens only on 127.0.0.1:backend_port, over TLS.
+backend_port: 8443
+
+# nginx trusts the X-Client-Origin header (address of the real client) only from these
+# machines, identified by their certificate. Everywhere else it uses the connection's address.
+origin_relays:
+  - employee-ui-server
+
 # Every network is a VirtualBox internal network (a /24), invisible to the host.
 machines:
   employee:
@@ -71,9 +84,11 @@ machines:
     interfaces:
       internal-data: 192.168.50.22
 
-# The only application traffic allowed; everything else is dropped.
+# The only application traffic allowed; everything else is dropped, in both directions
+# (each machine filters what it receives and what it sends).
 # from_net / to_net select which address of each machine is used. When they
 # differ, the traffic goes through internal-firewall, which must allow it too.
+# A flow into a database machine is also the only client address PostgreSQL accepts.
 flows:
   - { from: employee, from_net: external, to: employee-ui-server, to_net: external }
   - { from: employee-ui-server, from_net: ui-data, to: session-database, to_net: ui-data }

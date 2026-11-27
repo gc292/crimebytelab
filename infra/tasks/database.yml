@@ -1,10 +1,29 @@
 # Installs PostgreSQL with one database, reachable only by the machines in flows.
+# Clients log in with a password over TLS and verify this server's certificate (sslmode=verify-full).
 - name: Install PostgreSQL
   ansible.builtin.apt:
     name:
       - "postgresql-{{ postgres_version }}"
       - python3-psycopg2
       - acl  # lets Ansible run tasks as the postgres user
+
+- name: Create the TLS directory
+  ansible.builtin.file:
+    path: "{{ tls_dir }}"
+    state: directory
+    owner: "{{ tls_owner }}"
+    mode: "0750"
+
+- name: Copy the TLS files of this VM
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ tls_dir }}/{{ item.dest }}"
+    owner: "{{ tls_owner }}"
+    mode: "{{ item.mode }}"
+  loop: "{{ tls_files }}"
+  loop_control:
+    label: "{{ item.dest }}"
+  notify: Restart PostgreSQL
 
 - name: Listen on the network
   ansible.builtin.copy:
@@ -13,8 +32,12 @@
       # Access is restricted by pg_hba.conf and the firewall
       listen_addresses = '*'
       port = {{ machine.port }}
-      ssl = on
       password_encryption = 'scram-sha-256'
+      # certificate issued by the Infra CA, so clients can verify the server
+      ssl = on
+      ssl_cert_file = '{{ tls_dir }}/cert.pem'
+      ssl_key_file = '{{ tls_dir }}/key.pem'
+      ssl_min_protocol_version = 'TLSv1.2'
     mode: "0644"
   notify: Restart PostgreSQL
 

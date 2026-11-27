@@ -18,7 +18,8 @@ Run all commands from the project root.
 ### Requirements
 
 - Linux host with VirtualBox
-- Maven and JDK 21 or newer
+- Maven and JDK 21 or newer (`keytool` is used to build the Java truststores)
+- OpenSSL 1.1.1 or newer
 - Vagrant and Ansible
 - About 4 GB of free RAM for all the VMs, plus overhead
 
@@ -54,6 +55,9 @@ sudo apt update && sudo apt install vagrant ansible
 | `case-manager-database` | `cases` | `case_manager` | `case-manager-server` |
 
 Connections require TLS and a password. The passwords are generated on the first deployment and kept on the host in `.vagrant/secrets/`, which Git ignores.
+Each database VM has a certificate from the Infra CA, so a client can verify the server (`sslmode=verify-full` with `/etc/crimebytelab/tls/infra-ca.pem`, which every app VM has).
+
+An `app` machine runs nginx on the port above, with the Java service behind it. The `router` runs no service.
 
 ## Run
 
@@ -84,10 +88,14 @@ vagrant status
 ansible-playbook infra/verify.yml
 ```
 
-To send a request by hand, run it from inside a VM, because the host can't reach the internal networks:
+The playbook checks the allowed flows over HTTPS with the machine's certificate, and that everything else is blocked:
+other machines, the outside world, a client without a certificate, and the Java port from outside the machine.
+
+To send a request by hand, run it from inside a VM, because the host can't reach the internal networks.
+The server only answers clients that present a certificate from the Infra CA:
 
 ```sh
-vagrant ssh employee -c "curl -m 5 http://192.168.10.11:8082/health"
+vagrant ssh employee -c "sudo curl -m 5 --cacert /etc/crimebytelab/tls/infra-ca.pem --cert /etc/crimebytelab/tls/cert.pem --key /etc/crimebytelab/tls/key.pem https://192.168.10.11:8082/health"
 ```
 
 The response contains `"status":"ok"`.
@@ -105,6 +113,8 @@ vagrant ssh case-manager-database -c "sudo -u postgres psql -d cases -c 'SELECT 
 
 `CREATE TABLE IF NOT EXISTS` doesn't change existing tables.
 After changing columns, recreate the database machine with `vagrant destroy -f <machine>` and `vagrant up <machine>`.
+The files run on every provision, so every statement in them must be repeatable (`IF NOT EXISTS`, `CREATE OR REPLACE`, `ON CONFLICT DO NOTHING`).
+The test accounts and cases refer to each other by fixed ids, so the auth and case seeds stay consistent.
 
 ### Vagrant commands
 
@@ -128,8 +138,23 @@ After changing columns, recreate the database machine with `vagrant destroy -f <
 
 Machines, addresses, routes and allowed traffic are defined in [infra/topology.yml](infra/topology.yml).
 Traffic between `employee-ui-server` and the internal servers is routed through `internal-firewall`.
-Every machine drops incoming traffic that isn't listed under `flows`, apart from SSH management and ping.
-Each machine also keeps Vagrant's NAT interface, used for SSH and package installation.
+Every machine drops incoming and outgoing traffic that isn't listed under `flows`, apart from replies, SSH management and ping.
+So a database can't start any connection.
+Vagrant's NAT interface is for management only (SSH in, nothing else).
+While provisioning, the playbook first opens the firewall to install packages, then applies the rules again at the end.
+
+### Secure channels and certificates
+
+Run on the host, by `vagrant up` (through Ansible), with the scripts in [infra/ca](infra/ca):
+
+- `ca-init.sh` creates two CAs: the **Infra CA**, which signs the machines, and the **Examiner CA**, for the examiners (used later).
+- `issue-vm-cert.sh` issues **one certificate per machine**, valid as TLS server and client, for the machine name, loopback and every address of the machine.
+
+The CA keys stay in `infra/ca/out` on the host (git-ignored) and never reach a VM; each VM receives only its own files in `/etc/crimebytelab/tls`.
+
+- Client to `app`: TLS with mutual authentication in nginx. nginx then opens a new TLS connection to the Java service, which listens only on `127.0.0.1:8443` and accepts only nginx's certificate.
+- App to database: PostgreSQL accepts only TLS with a password, and the client verifies the server's certificate against the Infra CA.
+- nginx forwards the real client address in `X-Client-Origin`. It accepts that header only from machines listed in `origin_relays` (`employee-ui-server`), identified by their certificate; otherwise it uses the connection's address.
 
 ### Troubleshooting
 

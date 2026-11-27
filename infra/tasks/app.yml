@@ -1,4 +1,5 @@
-# Deploys the jar of this machine as a systemd service.
+# Deploys the jar of this machine as a systemd service behind nginx.
+# Client -> nginx (TLS, client certificate required) -> Java on loopback (TLS, nginx's certificate required).
 - name: Check that the jar was built
   ansible.builtin.stat:
     path: "{{ jar }}"
@@ -11,9 +12,11 @@
     that: jar_file.stat.exists
     fail_msg: "Jar of {{ inventory_hostname }} not found. Run 'mvn clean package' first."
 
-- name: Install Java
+- name: Install Java and nginx
   ansible.builtin.apt:
-    name: openjdk-21-jre-headless
+    name:
+      - openjdk-21-jre-headless
+      - nginx
 
 - name: Create the service user
   ansible.builtin.user:
@@ -27,6 +30,26 @@
     path: /opt/crimebytelab
     state: directory
     mode: "0755"
+
+- name: Create the TLS directory
+  ansible.builtin.file:
+    path: "{{ tls_dir }}"
+    state: directory
+    owner: "{{ tls_owner }}"
+    mode: "0750"
+
+- name: Copy the TLS files of this VM
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ tls_dir }}/{{ item.dest }}"
+    owner: "{{ tls_owner }}"
+    mode: "{{ item.mode }}"
+  loop: "{{ tls_files + java_tls_files }}"
+  loop_control:
+    label: "{{ item.dest }}"
+  notify:
+    - Restart app
+    - Restart nginx
 
 - name: Copy the jar
   ansible.builtin.copy:
@@ -42,19 +65,42 @@
     mode: "0644"
   notify: Restart app
 
+- name: Remove the default nginx site
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Restart nginx
+
+- name: Configure nginx
+  ansible.builtin.template:
+    src: ../templates/nginx.conf.j2
+    dest: /etc/nginx/conf.d/crimebytelab.conf
+    mode: "0644"
+  notify: Restart nginx
+
 - name: Apply pending app changes
   ansible.builtin.meta: flush_handlers
 
-- name: Start the app
+- name: Check the nginx configuration
+  ansible.builtin.command: nginx -t
+  changed_when: false
+
+- name: Start nginx and the app
   ansible.builtin.systemd_service:
-    name: crimebytelab
+    name: "{{ item }}"
     daemon_reload: true
     enabled: true
     state: started
+  loop:
+    - nginx
+    - crimebytelab
 
-- name: Wait for the health endpoint
+- name: Wait for the health endpoint (HTTPS, through nginx)
   ansible.builtin.uri:
-    url: "http://127.0.0.1:{{ machine.port }}/health"
+    url: "https://127.0.0.1:{{ machine.port }}/health"
+    client_cert: "{{ tls_dir }}/cert.pem"
+    client_key: "{{ tls_dir }}/key.pem"
+    ca_path: "{{ tls_dir }}/infra-ca.pem"
   register: health
   until: health.status == 200
   retries: 30

@@ -6,7 +6,11 @@ Wants=network-online.target
 
 [Service]
 User=crimebytelab
-Environment=PORT={{ machine.port }}
+# loopback only, TLS with mutual authentication: reachable just through nginx
+Environment=BIND=127.0.0.1
+Environment=PORT={{ backend_port }}
+Environment=TLS_DIR={{ tls_dir }}
+EnvironmentFile={{ tls_dir }}/keystore.env
 ExecStart=/usr/bin/java -Xmx128m -jar /opt/crimebytelab/app.jar
 SuccessExitStatus=143
 Restart=on-failure

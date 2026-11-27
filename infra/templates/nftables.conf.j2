@@ -10,7 +10,7 @@ table inet filter {
         ct state established,related accept
         ct state invalid drop
 
-        # SSH only on the Vagrant management (NAT) interface
+        # Vagrant's NAT interface is for management only: SSH in, nothing else
         iifname "{{ ansible_facts.default_ipv4.interface }}" tcp dport 22 accept
         icmp type echo-request accept
 
@@ -34,7 +34,18 @@ table inet filter {
 {% endif %}
     }
 
+    # A machine can only answer connections and open the flows listed for it.
+    # The databases have no flow out, so they can't start any connection.
     chain output {
-        type filter hook output priority filter; policy accept;
+        type filter hook output priority filter; policy drop;
+
+        oif "lo" accept
+        ct state established,related accept
+        ct state invalid drop
+
+{% for flow in flows if flow.from == inventory_hostname %}
+        # -> {{ flow.to }}
+        ip saddr {{ machine.interfaces[flow.from_net] }} ip daddr {{ machines[flow.to].interfaces[flow.to_net] }} tcp dport {{ machines[flow.to].port }} accept
+{% endfor %}
     }
 }

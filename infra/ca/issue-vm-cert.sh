@@ -1,0 +1,52 @@
+#!/bin/sh
+# Usage: issue-vm-cert.sh <vm-name> <ip>...
+# Issues the certificate of one VM, signed by the Infra CA, and packs the Java stores.
+# Does nothing if the VM already has a certificate for the same addresses.
+# Output: infra/ca/out/vms/<vm-name>/{key.pem,cert.pem,keystore.p12,truststore.p12,keystore.env}
+# Needs OpenSSL 1.1.1 or newer and keytool (JDK).
+set -eu
+
+name=$1
+shift
+here="$(cd "$(dirname "$0")" && pwd)"
+ca="$here/out/infra-ca"
+dir="$here/out/vms/$name"
+
+[ -f "$ca/cert.pem" ] || { echo "run ca-init.sh first" >&2; exit 1; }
+
+# the certificate is valid for the VM name, loopback (nginx -> Java) and every address of the VM
+san="DNS:$name,DNS:localhost,IP:127.0.0.1"
+for ip in "$@"; do san="$san,IP:$ip"; done
+
+if [ -f "$dir/cert.pem" ] && [ "$(cat "$dir/san.txt" 2>/dev/null)" = "$san" ]; then
+    echo "unchanged $name"
+    exit 0
+fi
+
+umask 077
+mkdir -p "$dir"
+openssl genrsa -out "$dir/key.pem" 3072 2>/dev/null
+openssl req -new -key "$dir/key.pem" -subj "/O=CrimeByteLab/CN=$name" -out "$dir/csr.pem"
+
+# one certificate per VM, used both as TLS server and as TLS client (mutual authentication)
+printf '%s\n' \
+    "basicConstraints=critical,CA:FALSE" \
+    "keyUsage=critical,digitalSignature,keyEncipherment" \
+    "extendedKeyUsage=serverAuth,clientAuth" \
+    "subjectAltName=$san" \
+    "subjectKeyIdentifier=hash" \
+    "authorityKeyIdentifier=keyid" > "$dir/ext.cnf"
+openssl x509 -req -in "$dir/csr.pem" -CA "$ca/cert.pem" -CAkey "$ca/key.pem" -CAcreateserial \
+    -days 365 -sha256 -extfile "$dir/ext.cnf" -out "$dir/cert.pem" 2>/dev/null
+
+# Java stores: keystore (own key + certificate) and truststore (Infra CA), same random password
+pass=$(openssl rand -hex 16)
+echo "KEYSTORE_PASSWORD=$pass" > "$dir/keystore.env"
+openssl pkcs12 -export -inkey "$dir/key.pem" -in "$dir/cert.pem" -certfile "$ca/cert.pem" \
+    -name "$name" -passout "pass:$pass" -out "$dir/keystore.p12"
+rm -f "$dir/truststore.p12"
+keytool -importcert -noprompt -alias infra-ca -file "$ca/cert.pem" \
+    -keystore "$dir/truststore.p12" -storetype PKCS12 -storepass "$pass" >/dev/null
+
+echo "$san" > "$dir/san.txt"
+echo "issued $name"

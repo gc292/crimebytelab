@@ -11,6 +11,7 @@
     <name>CrimeByteLab</name>
 
     <modules>
+        <module>common</module>
         <module>employee</module>
         <module>employee-ui-server</module>
         <module>auth-server</module>

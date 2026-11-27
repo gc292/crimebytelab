@@ -16,4 +16,12 @@
     <properties>
         <mainClass>pt.tecnico.sirs.authserver.AuthServerApp</mainClass>
     </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>pt.tecnico.sirs</groupId>
+            <artifactId>common</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+    </dependencies>
 </project>

@@ -1,29 +1,47 @@
-# Checks, between running VMs, that allowed flows work and other traffic is blocked.
+# Checks, between running VMs, that allowed flows work and everything else is blocked.
 - name: Verify network flows
   hosts: all
   gather_facts: false
+  become: true
   vars_files:
     - topology.yml
+  vars:
+    machine: "{{ machines[inventory_hostname] }}"
+    tls_dir: /etc/crimebytelab/tls
 
   tasks:
-    - name: Allowed flows reach the database port
+    - name: Allowed flows connect
       ansible.builtin.command: >-
         timeout 5 bash -c
         '</dev/tcp/{{ machines[item.to].interfaces[item.to_net] }}/{{ machines[item.to].port }}'
       changed_when: false
-      when: machines[item.to].role == 'database'
       loop: "{{ flows | selectattr('from', 'equalto', inventory_hostname) }}"
       loop_control:
         label: "{{ item.from }} -> {{ item.to }}"
 
-    - name: Allowed flows reach the health endpoint
-      when: machines[item.to].role == 'app'
+    - name: Allowed flows to an app answer over HTTPS with this machine's certificate
       ansible.builtin.uri:
-        url: "http://{{ machines[item.to].interfaces[item.to_net] }}:{{ machines[item.to].port }}/health"
+        url: "https://{{ machines[item.to].interfaces[item.to_net] }}:{{ machines[item.to].port }}/health"
+        client_cert: "{{ tls_dir }}/cert.pem"
+        client_key: "{{ tls_dir }}/key.pem"
+        ca_path: "{{ tls_dir }}/infra-ca.pem"
         timeout: 5
+      when: machines[item.to].role == 'app'
       loop: "{{ flows | selectattr('from', 'equalto', inventory_hostname) }}"
       loop_control:
         label: "{{ item.from }} -> {{ item.to }}"
+
+    - name: An app refuses a client without a certificate
+      ansible.builtin.uri:
+        url: "https://{{ machines[item.to].interfaces[item.to_net] }}:{{ machines[item.to].port }}/health"
+        ca_path: "{{ tls_dir }}/infra-ca.pem"
+        timeout: 5
+      register: no_cert
+      failed_when: no_cert.status == 200
+      when: machines[item.to].role == 'app'
+      loop: "{{ flows | selectattr('from', 'equalto', inventory_hostname) }}"
+      loop_control:
+        label: "{{ item.from }} -x- {{ item.to }} (no certificate)"
 
     - name: Any other connection to a neighbouring machine is blocked
       # routers run no service, so their SSH port is probed instead
@@ -48,3 +66,16 @@
         {{ targets }}
       loop_control:
         label: "{{ inventory_hostname }} -x- {{ item.0 }} ({{ item.1.key }})"
+
+    - name: No machine can reach the outside (Vagrant's NAT interface is only for management)
+      ansible.builtin.command: "timeout 3 bash -c '</dev/tcp/1.1.1.1/443'"
+      register: outside
+      failed_when: outside.rc == 0
+      changed_when: false
+
+    - name: The Java service answers only on loopback
+      ansible.builtin.command: "timeout 3 bash -c '</dev/tcp/{{ machine.interfaces.values() | first }}/{{ backend_port }}'"
+      register: backend
+      failed_when: backend.rc == 0
+      changed_when: false
+      when: machine.role == 'app'
