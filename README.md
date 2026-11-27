@@ -155,6 +155,8 @@ The CA keys stay in `infra/ca/out` on the host (git-ignored) and never reach a V
 - Client to `app`: TLS with mutual authentication in nginx. nginx then opens a new TLS connection to the Java service, which listens only on `127.0.0.1:8443` and accepts only nginx's certificate.
 - App to database: PostgreSQL accepts only TLS with a password, and the client verifies the server's certificate against the Infra CA.
 - nginx forwards the real client address in `X-Client-Origin`. It accepts that header only from machines listed in `origin_relays` (`employee-ui-server`), identified by their certificate; otherwise it uses the connection's address.
+- Certificates are checked against each VM's own clock. VirtualBox resyncs a VM clock that drifts by more than 10 seconds (set in the Vagrantfile, applied when the VM boots).
+- To renew a machine's certificate, delete `infra/ca/out/vms/<machine>` and run `vagrant provision <machine>`.
 
 ### Troubleshooting
 

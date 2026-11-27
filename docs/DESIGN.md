@@ -144,7 +144,7 @@ Tested on a local PostgreSQL 17 (the VMs run 16): schemas and seeds applied twic
 5. Evidence Manager and the forensic network: skipped for now. `evidence_items.ref` and `reports.content_ref` point at it.
 6. Do UNIC, PGJ and TJN need certificates from a third CA? The report lists them as certificate holders.
 7. A script to issue examiner certificates (`issue-examiner.sh`) is not written.
-8. Time sync: with output default-drop there is no NTP; clocks rely on the hypervisor.
+8. Time sync: with output default-drop there is no NTP, so clocks rely on the hypervisor. VirtualBox resyncs a guest whose clock drifts by more than 10 s (Vagrantfile). A test run showed VMs 8.5 minutes behind rejecting a new certificate. Running VMs need `vagrant reload` to pick up the threshold.
 9. The network diagram shows a **second Internal Firewall** between the corporate network and a DMZ with an External server. It is not in `topology.yml` yet.
 10. The diagram shows React on the Employee UI. A browser cannot use the examiner's key file the way a Java client can, so where the login challenge and the validation signatures are signed (browser with WebCrypto, or a local helper) must be decided.
 11. The database password is generated on the host in `.vagrant/secrets/` but nothing delivers it to the app VMs yet.

@@ -7,11 +7,15 @@ table inet filter {
         type filter hook input priority filter; policy drop;
 
         iif "lo" accept
+
+        # Vagrant's NAT interface is for management only: SSH in, nothing else.
+        # Accepted before the connection-tracking rules, so the SSH session that is
+        # applying these rules survives (it began before connection tracking started).
+        iifname "{{ ansible_facts.default_ipv4.interface }}" tcp dport 22 accept
+
         ct state established,related accept
         ct state invalid drop
 
-        # Vagrant's NAT interface is for management only: SSH in, nothing else
-        iifname "{{ ansible_facts.default_ipv4.interface }}" tcp dport 22 accept
         icmp type echo-request accept
 
 {% for flow in flows if flow.to == inventory_hostname %}
@@ -40,6 +44,8 @@ table inet filter {
         type filter hook output priority filter; policy drop;
 
         oif "lo" accept
+        # replies of the management SSH session, for the same reason as in the input chain
+        oifname "{{ ansible_facts.default_ipv4.interface }}" tcp sport 22 accept
         ct state established,related accept
         ct state invalid drop
 

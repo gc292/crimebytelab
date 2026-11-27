@@ -22,6 +22,11 @@ Vagrant.configure("2") do |config|
         vb.memory = topology["memory_mb"]
         vb.cpus = 1
         vb.linked_clone = true
+        # Resync the guest clock from the host when it drifts by more than 10 s (the default
+        # is 20 minutes). Certificates are checked against each VM's own clock, and the
+        # firewall leaves no way to reach an NTP server. Read when the VM boots.
+        vb.customize ["guestproperty", "set", :id,
+                      "/VirtualBox/GuestAdd/VBoxService/--timesync-set-threshold", "10000"]
       end
 
       node.vm.provision "ansible" do |ansible|
