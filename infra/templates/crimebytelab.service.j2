@@ -1,0 +1,19 @@
+# {{ ansible_managed }}
+[Unit]
+Description=CrimeByteLab {{ inventory_hostname }}
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=crimebytelab
+Environment=PORT={{ machine.port }}
+ExecStart=/usr/bin/java -Xmx128m -jar /opt/crimebytelab/app.jar
+SuccessExitStatus=143
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

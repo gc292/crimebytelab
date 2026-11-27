@@ -1,0 +1,119 @@
+# Configures a VM according to its entry in topology.yml.
+- name: Deploy CrimeByteLab
+  hosts: all
+  become: true
+  vars_files:
+    - topology.yml
+  vars:
+    machine: "{{ machines[inventory_hostname] }}"
+    jar: "{{ playbook_dir }}/../{{ inventory_hostname }}/target/{{ inventory_hostname }}-1.0-SNAPSHOT.jar"
+
+  tasks:
+    - name: Check that the jar was built
+      ansible.builtin.stat:
+        path: "{{ jar }}"
+      delegate_to: localhost
+      become: false
+      register: jar_file
+
+    - name: Stop if the jar is missing
+      ansible.builtin.assert:
+        that: jar_file.stat.exists
+        fail_msg: "{{ jar }} not found. Run 'mvn clean package' first."
+
+    - name: Install Java
+      ansible.builtin.apt:
+        name:
+          - openjdk-21-jre-headless
+          - nftables
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Create the service user
+      ansible.builtin.user:
+        name: crimebytelab
+        system: true
+        create_home: false
+        shell: /usr/sbin/nologin
+
+    - name: Create the application directory
+      ansible.builtin.file:
+        path: /opt/crimebytelab
+        state: directory
+        mode: "0755"
+
+    - name: Copy the jar
+      ansible.builtin.copy:
+        src: "{{ jar }}"
+        dest: /opt/crimebytelab/app.jar
+        mode: "0644"
+      notify: Restart app
+
+    - name: Install the systemd service
+      ansible.builtin.template:
+        src: templates/crimebytelab.service.j2
+        dest: /etc/systemd/system/crimebytelab.service
+        mode: "0644"
+      notify: Restart app
+
+    - name: Add static routes
+      ansible.builtin.template:
+        src: templates/routes.yaml.j2
+        dest: /etc/netplan/60-crimebytelab-routes.yaml
+        mode: "0600"
+      when: machine.routes is defined
+      notify: Apply netplan
+
+    - name: Set IP forwarding (only on the router)
+      ansible.posix.sysctl:
+        name: net.ipv4.ip_forward
+        value: "{{ '1' if machine.router | default(false) else '0' }}"
+        sysctl_file: /etc/sysctl.d/60-crimebytelab.conf
+
+    - name: Install the firewall rules
+      ansible.builtin.template:
+        src: templates/nftables.conf.j2
+        dest: /etc/nftables.conf
+        mode: "0644"
+        validate: nft -c -f %s
+      notify: Reload firewall
+
+    - name: Enable the firewall
+      ansible.builtin.systemd_service:
+        name: nftables
+        enabled: true
+        state: started
+
+    - name: Apply pending changes
+      ansible.builtin.meta: flush_handlers
+
+    - name: Start the app
+      ansible.builtin.systemd_service:
+        name: crimebytelab
+        daemon_reload: true
+        enabled: true
+        state: started
+
+    - name: Wait for the health endpoint
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ machine.port }}/health"
+      register: health
+      until: health.status == 200
+      retries: 30
+      delay: 2
+
+  handlers:
+    - name: Apply netplan
+      ansible.builtin.command: netplan apply
+      changed_when: true
+
+    - name: Reload firewall
+      ansible.builtin.systemd_service:
+        name: nftables
+        state: restarted
+
+    - name: Restart app
+      ansible.builtin.systemd_service:
+        name: crimebytelab
+        daemon_reload: true
+        state: restarted

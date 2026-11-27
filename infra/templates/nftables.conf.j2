@@ -1,0 +1,40 @@
+#!/usr/sbin/nft -f
+# {{ ansible_managed }}
+flush ruleset
+
+table inet filter {
+    chain input {
+        type filter hook input priority filter; policy drop;
+
+        iif "lo" accept
+        ct state established,related accept
+        ct state invalid drop
+
+        # SSH only on the Vagrant management (NAT) interface
+        iifname "{{ ansible_facts.default_ipv4.interface }}" tcp dport 22 accept
+        icmp type echo-request accept
+
+{% for flow in flows if flow.to == inventory_hostname %}
+        # {{ flow.from }}
+        ip saddr {{ machines[flow.from].interfaces[flow.from_net] }} ip daddr {{ machine.interfaces[flow.to_net] }} tcp dport {{ machine.port }} accept
+{% endfor %}
+    }
+
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+{% if machine.router | default(false) %}
+
+        ct state established,related accept
+        ct state invalid drop
+
+{% for flow in flows if flow.from_net != flow.to_net %}
+        # {{ flow.from }} -> {{ flow.to }}
+        ip saddr {{ machines[flow.from].interfaces[flow.from_net] }} ip daddr {{ machines[flow.to].interfaces[flow.to_net] }} tcp dport {{ machines[flow.to].port }} accept
+{% endfor %}
+{% endif %}
+    }
+
+    chain output {
+        type filter hook output priority filter; policy accept;
+    }
+}
