@@ -8,13 +8,14 @@
         <groupId>pt.tecnico.sirs</groupId>
         <artifactId>crimebytelab</artifactId>
         <version>1.0-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
     </parent>
 
-    <artifactId>employee</artifactId>
-    <name>Employee</name>
+    <artifactId>employee-ui-server</artifactId>
+    <name>Employee UI Server</name>
 
     <properties>
-        <mainClass>pt.tecnico.sirs.employee.EmployeeApp</mainClass>
+        <mainClass>pt.tecnico.sirs.employeeuiserver.EmployeeUIServerApp</mainClass>
     </properties>
 
     <dependencies>

@@ -1,98 +1,46 @@
-# Single source of truth: read by the Vagrantfile and by the Ansible playbooks.
-
+# Ubuntu Server base for all guests.
 box: bento/ubuntu-24.04
 memory_mb: 512
-postgres_version: 16
 
-# role: app      = nginx (TLS, mutual authentication) in front of the Java service
-#       database = PostgreSQL, reachable only over TLS with a password
-#       router   = only forwards and filters (the gateway); no service, no certificate
-# `port` is the port the machine exposes on its network: nginx for an app, PostgreSQL
-# for a database. Routers have none.
+networks:
+  external: 255.255.255.0
+  ui: 255.255.255.0
+  auth: 255.255.255.0
+  cases: 255.255.255.0
 
-# On an app machine the Java service listens only on 127.0.0.1:backend_port, over TLS.
-backend_port: 8443
-
-# nginx trusts the X-Client-Origin header (address of the real client) only from these
-# machines, identified by their certificate. Everywhere else it uses the connection's address.
-origin_relays:
-  - employee-ui-server
-
-# Every network is a VirtualBox internal network (a /24), invisible to the host.
 machines:
   employee:
-    role: app
-    port: 8081
+    memory_mb: 1536
     interfaces:
-      external: 192.168.10.10
+      external: 10.10.10.10
 
   employee-ui-server:
-    role: app
-    port: 8082
     interfaces:
-      external: 192.168.10.11
-      ui-data: 192.168.20.11
-      perimeter: 192.168.30.11
-    routes:
-      - { to: 192.168.40.0/24, via: 192.168.30.254 }
+      external: 10.10.10.11
+      ui: 10.10.20.11
 
   session-database:
-    role: database
-    port: 5432
-    database: sessions
-    db_user: employee_ui
     interfaces:
-      ui-data: 192.168.20.12
+      ui: 10.10.20.12
 
   internal-firewall:
-    role: router
     interfaces:
-      perimeter: 192.168.30.254
-      internal-servers: 192.168.40.254
+      ui: 10.10.20.254
+      auth: 10.10.40.254
+      cases: 10.10.50.254
 
   auth-server:
-    role: app
-    port: 8085
     interfaces:
-      internal-servers: 192.168.40.11
-      internal-data: 192.168.50.11
-    routes:
-      - { to: 192.168.30.0/24, via: 192.168.40.254 }
-
-  case-manager-server:
-    role: app
-    port: 8086
-    interfaces:
-      internal-servers: 192.168.40.12
-      internal-data: 192.168.50.12
-    routes:
-      - { to: 192.168.30.0/24, via: 192.168.40.254 }
+      auth: 10.10.40.11
 
   auth-database:
-    role: database
-    port: 5432
-    database: auth
-    db_user: auth_server
     interfaces:
-      internal-data: 192.168.50.21
+      auth: 10.10.40.21
+
+  case-manager-server:
+    interfaces:
+      cases: 10.10.50.12
 
   case-manager-database:
-    role: database
-    port: 5432
-    database: cases
-    db_user: case_manager
     interfaces:
-      internal-data: 192.168.50.22
-
-# The only application traffic allowed; everything else is dropped, in both directions
-# (each machine filters what it receives and what it sends).
-# from_net / to_net select which address of each machine is used. When they
-# differ, the traffic goes through internal-firewall, which must allow it too.
-# A flow into a database machine is also the only client address PostgreSQL accepts.
-flows:
-  - { from: employee, from_net: external, to: employee-ui-server, to_net: external }
-  - { from: employee-ui-server, from_net: ui-data, to: session-database, to_net: ui-data }
-  - { from: employee-ui-server, from_net: perimeter, to: auth-server, to_net: internal-servers }
-  - { from: employee-ui-server, from_net: perimeter, to: case-manager-server, to_net: internal-servers }
-  - { from: auth-server, from_net: internal-data, to: auth-database, to_net: internal-data }
-  - { from: case-manager-server, from_net: internal-data, to: case-manager-database, to_net: internal-data }
+      cases: 10.10.50.22

@@ -1,114 +1,37 @@
-# Configures a VM according to its entry in topology.yml.
-- name: Deploy CrimeByteLab
+- name: Update packages and install dependencies
   hosts: all
   become: true
-  vars_files:
-    - topology.yml
   vars:
-    machine: "{{ machines[inventory_hostname] }}"
-    jar: "{{ playbook_dir }}/../{{ inventory_hostname }}/target/{{ inventory_hostname }}-1.0-SNAPSHOT.jar"
-    ca_dir: "{{ playbook_dir }}/ca"
-    vm_dir: "{{ playbook_dir }}/ca/out/vms/{{ inventory_hostname }}"
-    tls_dir: /etc/crimebytelab/tls
-    tls_owner: "{{ 'postgres' if machine.role == 'database' else 'crimebytelab' }}"
-    # only this VM's own files are copied; the CA keys stay on the host
-    tls_files:
-      - { src: "{{ vm_dir }}/cert.pem", dest: cert.pem, mode: "0444" }
-      - { src: "{{ vm_dir }}/key.pem", dest: key.pem, mode: "0400" }
-      - { src: "{{ ca_dir }}/out/infra-ca/cert.pem", dest: infra-ca.pem, mode: "0444" }
-    java_tls_files:
-      - { src: "{{ vm_dir }}/keystore.p12", dest: keystore.p12, mode: "0400" }
-      - { src: "{{ vm_dir }}/truststore.p12", dest: truststore.p12, mode: "0400" }
-      - { src: "{{ vm_dir }}/keystore.env", dest: keystore.env, mode: "0400" }
-
+    packages:
+      employee: [wireguard-tools]
+      employee-ui-server: [nginx, openjdk-21-jre-headless, wireguard-tools]
+      auth-server: [nginx, openjdk-21-jre-headless]
+      case-manager-server: [nginx, openjdk-21-jre-headless]
+      session-database: [postgresql-16]
+      auth-database: [postgresql-16]
+      case-manager-database: [postgresql-16]
   tasks:
-    # The rules from a previous run would block package installation, so start open.
-    # The firewall is applied again at the end, once everything is configured.
-    - name: Open the firewall while provisioning
-      ansible.builtin.command: nft flush ruleset
-      changed_when: false
-      failed_when: false
+    - name: Update installed packages
+      ansible.builtin.apt:
+        update_cache: true
+        upgrade: safe
 
-    - name: Install the firewall package
+    - name: Install firewall tooling
       ansible.builtin.apt:
         name: nftables
-        update_cache: true
-        cache_valid_time: 3600
 
-    - name: Add static routes
-      ansible.builtin.template:
-        src: templates/routes.yaml.j2
-        dest: /etc/netplan/60-crimebytelab-routes.yaml
-        mode: "0600"
-      when: machine.routes is defined
-      notify: Apply netplan
+    - name: Install service dependencies
+      ansible.builtin.apt:
+        name: "{{ packages[inventory_hostname] }}"
+        policy_rc_d: 101
+      when: inventory_hostname in packages
 
-    - name: Set IP forwarding (only on routers)
-      ansible.posix.sysctl:
-        name: net.ipv4.ip_forward
-        value: "{{ '1' if machine.role == 'router' else '0' }}"
-        sysctl_file: /etc/sysctl.d/60-crimebytelab.conf
-
-    - name: Apply pending network changes
-      ansible.builtin.meta: flush_handlers
-
-    # Certificates are made on the host, where the CA keys are. Routers run no TLS service.
-    - name: Create the CAs, if they don't exist yet (on the host)
-      ansible.builtin.command: "{{ ca_dir }}/ca-init.sh"
-      delegate_to: localhost
-      become: false
-      run_once: true
-      register: ca_init
-      changed_when: "'created' in ca_init.stdout"
-      when: machine.role != 'router'
-
-    - name: Issue the certificate of this VM (on the host)
-      ansible.builtin.command: "{{ ca_dir }}/issue-vm-cert.sh {{ inventory_hostname }} {{ machine.interfaces.values() | join(' ') }}"
-      delegate_to: localhost
-      become: false
-      register: issued
-      changed_when: "'issued' in issued.stdout"
-      when: machine.role != 'router'
-
-    - name: Set up the application server
-      ansible.builtin.include_tasks: tasks/app.yml
-      when: machine.role == 'app'
-
-    - name: Set up the database
-      ansible.builtin.include_tasks: tasks/database.yml
-      when: machine.role == 'database'
-
-    - name: Install the firewall rules
-      ansible.builtin.template:
-        src: templates/nftables.conf.j2
-        dest: /etc/nftables.conf
-        mode: "0644"
-        validate: nft -c -f %s
-
-    # Always reapplied (undoes the flush at the start). Default drop in both directions.
-    - name: Enable and apply the firewall
-      ansible.builtin.systemd_service:
-        name: nftables
-        enabled: true
-        state: restarted
-
-  handlers:
-    - name: Apply netplan
-      ansible.builtin.command: netplan apply
-      changed_when: true
-
-    - name: Restart app
-      ansible.builtin.systemd_service:
-        name: crimebytelab
-        daemon_reload: true
-        state: restarted
-
-    - name: Restart nginx
-      ansible.builtin.systemd_service:
-        name: nginx
-        state: restarted
-
-    - name: Restart PostgreSQL
-      ansible.builtin.systemd_service:
-        name: "postgresql@{{ postgres_version }}-main"
-        state: restarted
+    - name: Install the Employee desktop and browser
+      ansible.builtin.apt:
+        name:
+          - xorg
+          - xfce4
+          - lightdm
+          - lightdm-gtk-greeter
+          - firefox
+      when: inventory_hostname == 'employee'

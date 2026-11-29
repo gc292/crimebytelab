@@ -4,6 +4,8 @@ Draft, 2026-11-27. Scope: Auth Manager, Case Manager, their databases, the UI se
 Out of scope for now: the custom cryptographic protocol, the Evidence Manager, the forensic network.
 Feeds [REPORT.md](../REPORT.md) sections 1.4, 1.5 and 2.
 
+For the current lab implementation, use the [network considerations](NETWORK_CONSIDERATIONS.md). The TLS choices listed there as open are still under review.
+
 Status: **Decided** = agreed in discussion. **Proposed** = suggested, nobody objected. **Open** = needs a decision (section 10).
 
 ## 1. Context
@@ -14,30 +16,17 @@ Threats named in the scenario: outside attackers, an authorised user exceeding p
 
 ## 2. Machines and networks
 
-| Decision | Status |
-|---|---|
-| One VM per application, built with Vagrant (VirtualBox) and Ansible. No Docker phase. | Decided |
-| Network layout is the one in `infra/topology.yml`: five internal /24 networks, databases on their own `internal-data` segment, `internal-firewall` routes between `perimeter` and `internal-servers`. | Decided |
-| Each VM has a role: `app` (nginx + Java service), `database` (PostgreSQL) or `router` (the gateway, next row). | Decided |
-| The Employee UI network and the corporate network are joined **only** through `internal-firewall`, a dedicated VM that routes and filters and runs no application. It does not terminate TLS and does not NAT, so TLS between the UI server and the back ends passes through it untouched and the back ends see the UI server's real address. | Decided |
-| The employee never calls Auth Manager or Case Manager directly. It talks to `employee-ui-server`, which calls them through `internal-firewall`. | Decided (existing topology) |
-| Backend language: Java, with Javalin (already used by the repo). | Decided |
+Vagrant defines eight VMs and four isolated networks in `infra/topology.yml` for KVM/libvirt and VirtualBox.
+The Employee UI VM will terminate WireGuard on `external` at `10.10.10.11:51820/UDP`. nginx will require mTLS on the tunnel interface at `10.10.90.1:443`. The Employee workstation is the only guest planned to run a desktop.
+The internal firewall connects `ui`, `auth` and `cases`. Each manager shares its segment with its own PostgreSQL server.
+
+### WireGuard device enrolment
+
+The lab registers peers manually to show how access is granted. Each Employee device generates its own key pair and keeps its private key. The Employee UI registers the device's public key and tunnel address. In a company, a device-management or VPN-management tool can automate enrolment and revocation. A lost or retired device should have both its WireGuard peer entry and its browser mTLS certificate revoked.
 
 ## 3. Firewall
 
-| Decision | Status |
-|---|---|
-| nftables on every VM, default **drop** on input, forward and output. | Decided |
-| Only the flows declared in `topology.yml` are allowed, in both directions: each machine filters what it receives and what it sends. | Decided |
-| Databases have no outgoing flow, so they cannot start any connection. | Decided |
-| The gateway's forward chain allows only the declared flows that cross networks. A cross-network flow is therefore allowed in three places: the sender's output, the gateway's forward, the receiver's input. | Decided |
-| The gateway has no service of its own: SSH on the management interface only, forwarding enabled only there. It needs no certificate. | Proposed |
-| Anti-spoofing on the gateway: a flow's source address is accepted only on the interface of its own network. | Proposed |
-| The gateway logs dropped forwards (rate-limited), so attempts to cross between the networks are visible. | Proposed |
-| `verify.yml` also tests the crossings: from the UI server, the databases and the other internal networks are unreachable; from the back ends, nothing can start a connection towards the UI network. | Proposed |
-| Vagrant's NAT interface is for management only (SSH in, nothing else). | Decided |
-| While provisioning, the firewall is opened to install packages and applied again at the end. | Decided |
-| `verify.yml` is the firewall test (D5): allowed flows work, everything else, including the outside, is blocked. | Decided |
+Routing and firewall rules are pending. See the intended policy in the [network considerations](NETWORK_CONSIDERATIONS.md).
 
 ## 4. Secure channels and certificates
 
@@ -151,8 +140,4 @@ Tested on a local PostgreSQL 17 (the VMs run 16): schemas and seeds applied twic
 
 ## 11. Implementation status
 
-Merged into the team's `infra/`: roles `app`, `database`, `router`; PostgreSQL on the database VMs; schemas applied by Ansible from `infra/sql/`.
-Added on top: nginx and TLS with a loopback-only Java listener, the two CAs and one certificate per VM, output default-drop with flush and reapply around provisioning, the database server certificate, and the extra checks in `verify.yml`.
-Databases are created with `postgres` as owner; the schema files run as `postgres` and grant to the application role.
-Verified without the VMs: Ansible syntax, template rendering for each role, the Maven build, the Java TLS listener, the SQL.
-Not verified: `vagrant up` and `verify.yml` end to end, nginx and nftables syntax on a real VM.
+Vagrant defines the machines and static interfaces. The standalone Ansible playbook handles package updates and dependency installation. Java sources, CA tools and SQL schemas are available for the service setup.
