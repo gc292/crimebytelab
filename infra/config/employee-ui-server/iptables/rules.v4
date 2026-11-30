@@ -1,0 +1,7 @@
+*filter
+:INPUT ACCEPT [0:0]
+:FORWARD ACCEPT [0:0]
+:OUTPUT ACCEPT [0:0]
+-A INPUT -d 10.10.10.11/32 -i eth1 -p udp -m udp --dport 51820 -j ACCEPT
+-A INPUT -i eth1 -j DROP
+COMMIT

@@ -1,0 +1,8 @@
+[Interface]
+Address = 10.10.90.2/32
+PrivateKey = EMPLOYEE_PRIVATE_KEY
+
+[Peer]
+PublicKey = UI_PUBLIC_KEY
+AllowedIPs = 10.10.90.1/32
+Endpoint = 10.10.10.11:51820

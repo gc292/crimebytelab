@@ -4,7 +4,7 @@
   vars:
     packages:
       employee: [wireguard-tools]
-      employee-ui-server: [nginx, openjdk-21-jre-headless, wireguard-tools]
+      employee-ui-server: [nginx, openjdk-21-jre-headless, wireguard-tools, iptables-persistent]
       auth-server: [nginx, openjdk-21-jre-headless]
       case-manager-server: [nginx, openjdk-21-jre-headless]
       session-database: [postgresql-16]
@@ -15,6 +15,7 @@
       ansible.builtin.apt:
         update_cache: true
         upgrade: safe
+        policy_rc_d: 101
 
     - name: Install firewall tooling
       ansible.builtin.apt:
@@ -24,6 +25,8 @@
       ansible.builtin.apt:
         name: "{{ packages[inventory_hostname] }}"
         policy_rc_d: 101
+      environment:
+        DEBIAN_FRONTEND: noninteractive
       when: inventory_hostname in packages
 
     - name: Install the Employee desktop and browser

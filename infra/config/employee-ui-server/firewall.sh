@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+config_dir=$(cd -- "$(dirname -- "$0")" && pwd)
+test "$EUID" -eq 0
+ip -o -4 addr show dev eth1 | grep -q ' inet 10.10.10.11/24 '
+iptables-restore --test < "$config_dir/iptables/rules.v4"
+ip6tables-restore --test < "$config_dir/iptables/rules.v6"
+if [[ ${1:-} == "--check" ]]; then
+    exit 0
+fi
+install -d -m 755 /etc/iptables
+install -m 644 "$config_dir/iptables/rules.v4" /etc/iptables/rules.v4
+install -m 644 "$config_dir/iptables/rules.v6" /etc/iptables/rules.v6
+iptables-restore < /etc/iptables/rules.v4
+ip6tables-restore < /etc/iptables/rules.v6
+systemctl enable netfilter-persistent

@@ -1,0 +1,8 @@
+[Interface]
+Address = 10.10.90.1/24
+ListenPort = 51820
+PrivateKey = UI_PRIVATE_KEY
+
+[Peer]
+PublicKey = EMPLOYEE_PUBLIC_KEY
+AllowedIPs = 10.10.90.2/32

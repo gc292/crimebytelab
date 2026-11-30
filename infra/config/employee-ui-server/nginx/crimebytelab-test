@@ -1,0 +1,11 @@
+server {
+    listen 10.10.90.1:443 ssl;
+    server_name ui.crimebytelab.test;
+
+    ssl_certificate /etc/nginx/tls/ui.crt;
+    ssl_certificate_key /etc/nginx/tls/ui.key;
+    ssl_client_certificate /etc/nginx/tls/infra-ca.crt;
+    ssl_verify_client on;
+
+    root /var/www/crimebytelab;
+}
