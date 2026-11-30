@@ -10,7 +10,8 @@ networks:
 
 machines:
   employee:
-    memory_mb: 1536
+    memory_mb: 2048
+    cpus: 2
     interfaces:
       external: 10.10.10.10
 

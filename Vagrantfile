@@ -10,12 +10,19 @@ Vagrant.configure("2") do |config|
   topology["machines"].each do |name, machine|
     config.vm.define name do |node|
       node.vm.hostname = name
+      config_path = File.join("infra", "config", name)
+      has_machine_config = File.directory?(File.join(__dir__, config_path))
 
       node.vm.provider "virtualbox" do |vb, override|
         vb.name = "cbl-#{name}"
         vb.memory = machine.fetch("memory_mb", topology["memory_mb"])
-        vb.cpus = 1
+        vb.cpus = machine.fetch("cpus", 1)
         vb.linked_clone = true
+
+        if has_machine_config
+          override.vm.synced_folder config_path, "/mnt/crimebytelab-config",
+                                    type: "virtualbox", mount_options: ["ro"]
+        end
 
         machine["interfaces"].each do |network, ip|
           override.vm.network "private_network", ip: ip, netmask: topology.fetch("networks").fetch(network),
@@ -26,7 +33,12 @@ Vagrant.configure("2") do |config|
       node.vm.provider "libvirt" do |lv, override|
         lv.uri = "qemu:///system"
         lv.memory = machine.fetch("memory_mb", topology["memory_mb"])
-        lv.cpus = 1
+        lv.cpus = machine.fetch("cpus", 1)
+
+        if has_machine_config
+          override.vm.synced_folder config_path, "/mnt/crimebytelab-config",
+                                    type: "9p", readonly: true, mount_opts: "ro"
+        end
 
         machine["interfaces"].each do |network, ip|
           override.vm.network "private_network", ip: ip, netmask: topology.fetch("networks").fetch(network),
@@ -35,7 +47,6 @@ Vagrant.configure("2") do |config|
                               libvirt__dhcp_enabled: false
         end
       end
-
     end
   end
 end
