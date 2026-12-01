@@ -18,6 +18,12 @@ Vagrant.configure("2") do |config|
         vb.memory = machine.fetch("memory_mb", topology["memory_mb"])
         vb.cpus = machine.fetch("cpus", 1)
         vb.linked_clone = true
+        # Resync the guest clock from the host when it drifts by more than 10 s (the default
+        # is 20 minutes). Nonce expiry, token expiry and certificate validity are checked
+        # against each VM's own clock, and the firewall leaves no way to reach an NTP server.
+        # Read when the VM boots.
+        vb.customize ["guestproperty", "set", :id,
+                      "/VirtualBox/GuestAdd/VBoxService/--timesync-set-threshold", "10000"]
 
         if has_machine_config
           override.vm.synced_folder config_path, "/mnt/crimebytelab-config",
