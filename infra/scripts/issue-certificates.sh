@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd -- "$(dirname -- "$0")/../.."
-ca_dir=${1:-"$HOME/.local/share/crimebytelab/ca/infra-ca"}
+ca_dir=${1:-"$PWD/pki/infra-ca"}
 mkdir -p -m 700 "$ca_dir"
 ca_dir=$(cd "$ca_dir" && pwd)
 umask 077

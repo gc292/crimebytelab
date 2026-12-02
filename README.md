@@ -56,6 +56,22 @@ sudo apt update && sudo apt install vagrant ansible
 All four application networks use /24. The Employee UI VM will terminate the VPN and serve nginx over the tunnel. The Employee workstation is the only VM planned to run a graphical desktop.
 See the [network considerations](docs/NETWORK_CONSIDERATIONS.md) and [deployment notes](infra/README.md).
 
+## Before launching the VMs
+
+Create the CAs and the VM certificates on the host. This needs no VMs:
+
+```sh
+make pki
+```
+
+This runs `infra/ca/ca-init.sh` (Infra CA and Examiner CA) and `infra/ca/issue-vm-cert.sh` for every VM in `infra/topology.yml`. Everything is written to `pki/`, which Git ignores. The CA keys stay on the host. Running it again keeps what already exists.
+
+The Employee and Employee UI certificates are issued from the same Infra CA once both VMs are running:
+
+```sh
+make employee-certs
+```
+
 ## Run
 
 ```sh

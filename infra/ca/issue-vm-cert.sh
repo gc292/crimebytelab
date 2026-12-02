@@ -2,15 +2,15 @@
 # Usage: issue-vm-cert.sh <vm-name> <ip>...
 # Issues the certificate of one VM, signed by the Infra CA, and packs the Java stores.
 # Does nothing if the VM already has a certificate for the same addresses.
-# Output: infra/ca/out/vms/<vm-name>/{key.pem,cert.pem,keystore.p12,truststore.p12,keystore.env}
+# Output: pki/vms/<vm-name>/{key.pem,cert.pem,keystore.p12,truststore.p12,keystore.env}
 # Needs OpenSSL 1.1.1 or newer and keytool (JDK).
 set -eu
 
 name=$1
 shift
-here="$(cd "$(dirname "$0")" && pwd)"
-ca="$here/out/infra-ca"
-dir="$here/out/vms/$name"
+here="$(cd "$(dirname "$0")/../.." && pwd)/pki"
+ca="$here/infra-ca"
+dir="$here/vms/$name"
 
 [ -f "$ca/cert.pem" ] || { echo "run ca-init.sh first" >&2; exit 1; }
 

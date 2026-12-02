@@ -1,12 +1,12 @@
 #!/bin/sh
-# Creates the two CAs in infra/ca/out (git-ignored). Run on the host only:
+# Creates the two CAs in pki/ at the repository root (git-ignored). Run on the host only:
 # CA private keys never go to a VM, Ansible copies only each VM's own files.
 #   infra-ca    signs the certificate of every VM (TLS servers and clients)
 #   examiner-ca signs the certificates of the examiners (used later for login and signatures)
 # Needs OpenSSL 1.1.1 or newer.
 set -eu
 
-out="$(cd "$(dirname "$0")" && pwd)/out"
+out="$(cd "$(dirname "$0")/../.." && pwd)/pki"
 umask 077
 
 for ca in infra examiner; do
