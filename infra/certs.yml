@@ -1,0 +1,27 @@
+# Copies to each VM its own key and certificate from pki/ (created by `make pki`).
+# CA private keys are never copied. The Employee gets its certificate from `make employee-certs`.
+- name: Distribute VM certificates
+  hosts: all:!employee
+  become: true
+  vars:
+    pki: "{{ playbook_dir }}/../pki"
+    tls_dir: /etc/crimebytelab/tls
+  tasks:
+    - name: Create the TLS directory
+      ansible.builtin.file:
+        path: "{{ tls_dir }}"
+        state: directory
+        mode: "0700"
+
+    - name: Copy this VM's own files
+      ansible.builtin.copy:
+        src: "{{ pki }}/vms/{{ inventory_hostname }}/{{ item }}"
+        dest: "{{ tls_dir }}/{{ item }}"
+        mode: "0600"
+      loop: [key.pem, cert.pem, keystore.p12, truststore.p12, keystore.env]
+
+    - name: Copy the Infra CA certificate
+      ansible.builtin.copy:
+        src: "{{ pki }}/infra-ca/cert.pem"
+        dest: "{{ tls_dir }}/infra-ca.pem"
+        mode: "0644"

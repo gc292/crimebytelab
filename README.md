@@ -27,6 +27,7 @@ Run commands from the project root.
 - Linux host with KVM/libvirt and the `vagrant-libvirt` plugin, or VirtualBox
 - Maven and JDK 21 or newer (`keytool` is used to build the Java truststores)
 - OpenSSL 1.1.1 or newer
+- Python 3 with PyYAML (used by `make pki`)
 - Vagrant, Ansible and Make
 - 5 GiB of guest RAM (1.5 GiB for Employee, 512 MiB for each server), plus hypervisor overhead
 
@@ -56,49 +57,112 @@ sudo apt update && sudo apt install vagrant ansible
 All four application networks use /24. The Employee UI VM will terminate the VPN and serve nginx over the tunnel. The Employee workstation is the only VM planned to run a graphical desktop.
 See the [network considerations](docs/NETWORK_CONSIDERATIONS.md) and [deployment notes](infra/README.md).
 
-## Before launching the VMs
+## Current state
 
-Create the CAs and the VM certificates on the host. This needs no VMs:
+Only the path from the Employee to the Employee UI works end to end: WireGuard, then nginx with mTLS serving a static test page.
+Deployment of the Java applications, the databases, and the internal firewall and routing are still pending.
+
+## Setup
+
+Run these on the host, from the repository root, in this order.
+
+1. Create and start the VMs (on a VirtualBox host, use `--provider=virtualbox`):
+
+   ```sh
+   vagrant up --provider=libvirt
+   vagrant status
+   ```
+
+2. Install the packages on the VMs:
+
+   ```sh
+   make deps
+   ```
+
+3. Create the CAs (Infra CA and Examiner CA) and one certificate per VM in `pki/`, which Git ignores. This step stays on the host and distributes nothing:
+
+   ```sh
+   make pki
+   ```
+
+4. Issue and install the certificates of the Employee and the Employee UI. Each VM generates its own key, and the host signs it with the Infra CA:
+
+   ```sh
+   make employee-certs
+   ```
+
+   Then copy to every VM except the Employee its own key, certificate and Java stores from `pki/vms/`, into `/etc/crimebytelab/tls/`:
+
+   ```sh
+   make distribute-certs
+   ```
+
+5. Generate the WireGuard keys and write `/etc/wireguard/wg0.conf` on both VMs:
+
+   ```sh
+   infra/scripts/configure-wireguard-peers.sh
+   ```
+
+6. Copy the test page to the Employee UI:
+
+   ```sh
+   vagrant upload apps/employee-ui-server/static/index.html /tmp/index.html employee-ui-server
+   vagrant ssh employee-ui-server -c 'sudo install -D -m 644 /tmp/index.html /var/www/crimebytelab/index.html'
+   ```
+
+The Java applications can be built with `mvn clean package` (JARs in `apps/<module>/target/`). They are not needed for the steps below.
+
+## Start the system
+
+1. Start the VPN on both VMs:
+
+   ```sh
+   vagrant ssh employee-ui-server -c 'sudo bash /mnt/crimebytelab-config/wireguard.sh'
+   vagrant ssh employee -c 'sudo bash /mnt/crimebytelab-config/wireguard.sh'
+   ```
+
+2. Configure HTTPS on the Employee UI, then apply its firewall:
+
+   ```sh
+   vagrant ssh employee-ui-server -c 'sudo bash /mnt/crimebytelab-config/https.sh'
+   vagrant ssh employee-ui-server -c 'sudo bash /mnt/crimebytelab-config/firewall.sh'
+   ```
+
+3. Prepare the Employee's browser credentials. Log in first, because the script asks for a password to protect the `.p12` file:
+
+   ```sh
+   vagrant ssh employee
+   sudo bash /mnt/crimebytelab-config/https.sh
+   exit
+   ```
+
+## Test
+
+Check the tunnel. After the ping, `wg show` should list a recent handshake:
 
 ```sh
-make pki
+vagrant ssh employee -c 'ping -c 3 10.10.90.1'
+vagrant ssh employee -c 'sudo wg show wg0'
 ```
 
-This runs `infra/ca/ca-init.sh` (Infra CA and Examiner CA) and `infra/ca/issue-vm-cert.sh` for every VM in `infra/topology.yml`. Everything is written to `pki/`, which Git ignores. The CA keys stay on the host. Running it again keeps what already exists.
-
-The Employee and Employee UI certificates are issued from the same Infra CA once both VMs are running:
+Request the page with the client certificate. This should print the HTML of the test page:
 
 ```sh
-make employee-certs
+vagrant ssh employee -c 'curl --cacert crimebytelab-infra-ca.crt --cert tls/employee.crt --key tls/employee.key https://ui.crimebytelab.test/'
 ```
 
-## Run
+Request it without the client certificate. nginx should refuse with `400 No required SSL certificate was sent`:
 
 ```sh
-vagrant up --provider=libvirt
-vagrant status
-vagrant ssh employee-ui-server -c 'ip -br -4 addr'
+vagrant ssh employee -c 'curl --cacert crimebytelab-infra-ca.crt https://ui.crimebytelab.test/'
 ```
 
-In virt-manager, use the QEMU/KVM system connection (`qemu:///system`) to see the guests.
-On a VirtualBox host, use `vagrant up --provider=virtualbox`.
-
-Vagrant sets up the VMs and addresses. Package installation is a separate Ansible step.
-VPN, forwarding, firewall rules and service configuration are pending. Guests from the old deployment may retain their previous service and firewall configuration.
-
-Build the Java applications separately with `mvn clean package`. The JARs are written to `apps/<module>/target/`.
+To test in the browser, open the Employee console (in virt-manager, use the `qemu:///system` connection). In Firefox, import `/home/vagrant/crimebytelab-infra-ca.crt` as a certificate authority and `/home/vagrant/tls/employee.p12` as your certificate, then open `https://ui.crimebytelab.test/`.
+If the graphical login has not started, run `vagrant ssh employee -c 'sudo systemctl start lightdm'`.
 
 ## Demonstration
 
-Now that all the networks and machines are up and running, the demonstration starts with ...
-
-*(Describe steps to show the project in action.)*
-
-*(Highlight the security mechanisms; add outputs or screenshots when relevant.)*
-
-```sh
-$ ./demo-command
-```
+*(Describe steps to show the project in action and highlight the security mechanisms.)*
 
 ## Additional Information
 

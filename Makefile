@@ -23,3 +23,10 @@ vm-certs: ca
 # certificates of the Employee and the Employee UI; needs both VMs running
 employee-certs:
 	infra/scripts/issue-certificates.sh
+
+# each VM except the Employee gets its own files from pki/; needs the VMs running
+.PHONY: distribute-certs
+distribute-certs:
+	@mkdir -p .vagrant
+	@vagrant ssh-config > .vagrant/ansible-ssh-certs
+	ansible-playbook -i infra/inventory.ini --ssh-common-args="-F .vagrant/ansible-ssh-certs" infra/certs.yml

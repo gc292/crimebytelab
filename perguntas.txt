@@ -1,0 +1,3 @@
+VPN por wireguard?? Pode ser? configuração por script?
+O UI to employee pode ser um CLI? 
+Não preciso de nginx no employee ui server
