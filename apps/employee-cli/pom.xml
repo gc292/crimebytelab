@@ -18,6 +18,14 @@
         <mainClass>pt.tecnico.sirs.employeecli.EmployeeCliApp</mainClass>
     </properties>
 
+    <dependencies>
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <version>${jackson.version}</version>
+        </dependency>
+    </dependencies>
+
     <build>
         <plugins>
             <!-- appassembler puts each library on the classpath, so no shaded jar is needed -->

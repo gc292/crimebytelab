@@ -2,6 +2,7 @@ package pt.tecnico.sirs.employeecli;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.CookieManager;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -46,6 +47,7 @@ final class ServerClient {
 
         var http = HttpClient.newBuilder()
                 .sslContext(context)
+                .cookieHandler(new CookieManager()) // keeps the session cookie, in memory only
                 .connectTimeout(Duration.ofSeconds(5))
                 .build();
         return new ServerClient(http,
@@ -53,10 +55,30 @@ final class ServerClient {
     }
 
     HttpResponse<String> get(String path) throws IOException, InterruptedException {
+        return send("GET", path, HttpRequest.BodyPublishers.noBody(), null);
+    }
+
+    HttpResponse<String> delete(String path) throws IOException, InterruptedException {
+        return send("DELETE", path, HttpRequest.BodyPublishers.noBody(), null);
+    }
+
+    HttpResponse<String> postJson(String path, String json) throws IOException, InterruptedException {
+        return send("POST", path, HttpRequest.BodyPublishers.ofString(json), "application/json");
+    }
+
+    HttpResponse<String> postFile(String path, Path file) throws IOException, InterruptedException {
+        return send("POST", path, HttpRequest.BodyPublishers.ofFile(file), "application/octet-stream");
+    }
+
+    private HttpResponse<String> send(String method, String path, HttpRequest.BodyPublisher body,
+                                      String contentType) throws IOException, InterruptedException {
         var request = HttpRequest.newBuilder(server.resolve(path))
                 .timeout(Duration.ofSeconds(10))
-                .build();
-        return http.send(request, HttpResponse.BodyHandlers.ofString());
+                .method(method, body);
+        if (contentType != null) {
+            request.header("Content-Type", contentType);
+        }
+        return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
 
     private static char[] password(String fromEnvironment) throws IOException {

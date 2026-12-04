@@ -162,7 +162,7 @@ If the graphical login has not started, run `vagrant ssh employee -c 'sudo syste
 
 ## Employee CLI
 
-This is a skeleton with the commands `help`, `health` and `exit`. Run `make deps VM=employee` first, so the Employee has Java 21.
+The commands are `login`, `logout`, `read-case` and `upload-evidence`, plus `create-case`, `assign-case` and `remove-case` for managers (the Case Manager enforces this, not the CLI), and `help`, `health` and `exit`. The Auth server and the Case Manager do not implement them yet. Run `make deps VM=employee` first, so the Employee has Java 21.
 
 Build on the host and copy the program to the Employee. The `appassembler` plug-in writes the `employee-cli` script (and `employee-cli.bat` for Windows):
 

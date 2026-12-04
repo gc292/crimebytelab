@@ -1,0 +1,51 @@
+# Employee UI server
+
+Entry point of the employees. It sends login requests to the Auth server and the requests of a logged-in user to the Case Manager, adding the user's access token.
+The client only holds an opaque session cookie (`__Host-session`), never the tokens.
+
+## API
+
+| Request | Session | Forwarded to | Used by the [CLI](../employee-cli/README.md) command |
+|---|---|---|---|
+| `GET /health` | no | answered here | `health` |
+| `POST /auth/challenge` | no | Auth server, `POST /challenge` | none yet |
+| `POST /auth/login` | no | Auth server, `POST /login` | `login` |
+| `POST /auth/logout` | no | answered here | `logout` |
+| `GET /cases/{id}` | yes | Case Manager, same path | `read-case` |
+| `POST /cases/{id}/evidence?name={file name}` | yes | Case Manager, same path | `upload-evidence` |
+| `POST /cases` | yes | Case Manager, same path | `create-case` (manager) |
+| `POST /cases/{id}/assignments` | yes | Case Manager, same path | `assign-case` (manager) |
+| `DELETE /cases/{id}` | yes | Case Manager, same path | `remove-case` (manager) |
+
+The server forwards any `GET`, `POST`, `PUT` or `DELETE` under `/cases`, with its query string and body. It does not check roles: the Case Manager must do that.
+
+## Responses
+
+| Status | When |
+|---|---|
+| `200` on login | Body `{"userId": "...", "role": "..."}` and the session cookie |
+| `204` on logout | The session is removed and the cookie cleared |
+| `400` | Invalid path under `/cases` |
+| `401` | Login failed, or no valid session |
+| `502` | An internal server is unreachable or sent an incomplete login reply |
+
+Other statuses from the Auth server challenge and from the Case Manager are passed on unchanged.
+
+## Sessions
+
+Sessions expire after 15 minutes without requests, after 8 hours, or when the access token expires.
+They are kept in memory for now, so a restart logs everyone out.
+
+## Settings
+
+| Environment variable | Default |
+|---|---|
+| `AUTH_URL` | `https://10.10.40.11:8443` |
+| `CASES_URL` | `https://10.10.50.12:8443` |
+
+## Current limitations
+
+- The Auth server and the Case Manager do not implement the forwarded requests yet.
+- In the current lab, nginx serves only a static test page and does not forward requests to this server.
+- Logout does not revoke the refresh token in the Auth server.
+- Javalin's default request size limit (about 1 MB) restricts evidence uploads.
