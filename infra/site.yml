@@ -3,7 +3,7 @@
   become: true
   vars:
     packages:
-      employee: [wireguard-tools]
+      employee: [wireguard-tools, openjdk-21-jre-headless]
       employee-ui-server: [nginx, openjdk-21-jre-headless, wireguard-tools, iptables-persistent]
       auth-server: [nginx, openjdk-21-jre-headless]
       case-manager-server: [nginx, openjdk-21-jre-headless]

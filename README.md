@@ -160,6 +160,32 @@ vagrant ssh employee -c 'curl --cacert crimebytelab-infra-ca.crt https://ui.crim
 To test in the browser, open the Employee console (in virt-manager, use the `qemu:///system` connection). In Firefox, import `/home/vagrant/crimebytelab-infra-ca.crt` as a certificate authority and `/home/vagrant/tls/employee.p12` as your certificate, then open `https://ui.crimebytelab.test/`.
 If the graphical login has not started, run `vagrant ssh employee -c 'sudo systemctl start lightdm'`.
 
+## Employee CLI
+
+This is a skeleton with the commands `help`, `health` and `exit`. Run `make deps VM=employee` first, so the Employee has Java 21.
+
+Build on the host and copy the program to the Employee. The `appassembler` plug-in writes the `employee-cli` script (and `employee-cli.bat` for Windows):
+
+```sh
+mvn clean package
+vagrant upload apps/employee-cli/target/appassembler /home/vagrant/employee-cli employee
+```
+
+On the Employee (`vagrant ssh employee`), once the certificates from `make employee-certs` are there, create the Java stores. Use the same password for both:
+
+```sh
+openssl pkcs12 -export -inkey tls/employee.key -in tls/employee.crt -out tls/keystore.p12
+keytool -importcert -noprompt -alias infra-ca -file crimebytelab-infra-ca.crt -keystore tls/truststore.p12 -storetype PKCS12
+```
+
+Then run it, with the system started:
+
+```sh
+sh employee-cli/bin/employee-cli
+```
+
+For now, `health` should answer `404`: nginx serves only the static page, but receiving that answer shows that mTLS worked.
+
 ## Demonstration
 
 *(Describe steps to show the project in action and highlight the security mechanisms.)*

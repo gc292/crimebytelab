@@ -1,16 +1,145 @@
 package pt.tecnico.sirs.employeeuiserver;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.javalin.Javalin;
+import io.javalin.http.Context;
 import pt.tecnico.sirs.common.Tls;
 
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.Map;
 
+/**
+ * Entry point of the employees. Login requests go to the Auth server; the requests of a
+ * logged-in user go to the Case Manager, with the user's access token.
+ * The client only ever holds an opaque session cookie, never the tokens.
+ *
+ * Expected from the Auth server: POST /challenge and POST /login. A successful login answers
+ * 200 {"userId", "role", "accessToken", "accessExpiresIn" (seconds), "refreshToken"}.
+ *
+ * AUTH_URL and CASES_URL override the addresses of the two servers.
+ */
 public class EmployeeUIServerApp {
 
+    private static final String COOKIE = "__Host-session";
+    private static final String COOKIE_ATTRIBUTES = "; Path=/; Secure; HttpOnly; SameSite=Strict";
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    private final SessionStore sessions = new SessionStore();
+    private final Backend auth;
+    private final Backend cases;
+
+    EmployeeUIServerApp(Backend auth, Backend cases) {
+        this.auth = auth;
+        this.cases = cases;
+    }
+
     public static void main(String[] args) {
+        var env = System.getenv();
+        var tls = Tls.clientContext();
+        var app = new EmployeeUIServerApp(
+                new Backend(tls, env.getOrDefault("AUTH_URL", "https://10.10.40.11:8443")),
+                new Backend(tls, env.getOrDefault("CASES_URL", "https://10.10.50.12:8443")));
+
         Javalin.create(config -> {
             Tls.listen(config);
             config.routes.get("/health", ctx -> ctx.json(Map.of("service", "employee-ui-server", "status", "ok")));
+            config.routes.before(ctx -> ctx.header("Cache-Control", "no-store"));
+
+            // no session needed
+            config.routes.post("/auth/challenge", app::challenge);
+            config.routes.post("/auth/login", app::login);
+
+            config.routes.post("/auth/logout", app::logout);
+
+            // session needed
+            config.routes.get("/cases", app::toCaseManager);
+            config.routes.post("/cases", app::toCaseManager);
+            config.routes.get("/cases/<path>", app::toCaseManager);
+            config.routes.post("/cases/<path>", app::toCaseManager);
+            config.routes.put("/cases/<path>", app::toCaseManager);
+            config.routes.delete("/cases/<path>", app::toCaseManager);
+
+            config.routes.exception(IOException.class, (e, ctx) -> {
+                System.err.println("Internal server unreachable: " + e);
+                ctx.status(502).json(Map.of("error", "service unavailable"));
+            });
         }).start();
+    }
+
+    private void challenge(Context ctx) throws IOException, InterruptedException {
+        relay(ctx, auth.send("POST", "/challenge", ctx.bodyAsBytes(), ctx.contentType(), origin(ctx), null));
+    }
+
+    private void login(Context ctx) throws IOException, InterruptedException {
+        var response = auth.send("POST", "/login", ctx.bodyAsBytes(), ctx.contentType(), origin(ctx), null);
+
+        // whatever happens next, the cookie the client came with stops being valid
+        sessions.revoke(ctx.cookie(COOKIE));
+        if (response.statusCode() != 200) {
+            clearCookie(ctx);
+            ctx.status(401).json(Map.of("error", "login failed"));
+            return;
+        }
+
+        var reply = JSON.readTree(response.body());
+        String userId = reply.path("userId").asText();
+        String role = reply.path("role").asText();
+        String accessToken = reply.path("accessToken").asText();
+        String refreshToken = reply.path("refreshToken").asText();
+        long expiresIn = reply.path("accessExpiresIn").asLong();
+        if (userId.isEmpty() || role.isEmpty() || accessToken.isEmpty() || refreshToken.isEmpty() || expiresIn <= 0) {
+            throw new IOException("Incomplete login reply from the Auth server");
+        }
+
+        String id = sessions.create(userId, role, accessToken, Duration.ofSeconds(expiresIn), refreshToken);
+        ctx.header("Set-Cookie", COOKIE + "=" + id + COOKIE_ATTRIBUTES);
+        ctx.json(Map.of("userId", userId, "role", role));
+    }
+
+    private void logout(Context ctx) {
+        // TODO: also revoke the refresh token in the Auth server
+        sessions.revoke(ctx.cookie(COOKIE));
+        clearCookie(ctx);
+        ctx.status(204);
+    }
+
+    private void toCaseManager(Context ctx) throws IOException, InterruptedException {
+        var session = sessions.find(ctx.cookie(COOKIE));
+        if (session.isEmpty()) {
+            clearCookie(ctx);
+            ctx.status(401).json(Map.of("error", "not logged in"));
+            return;
+        }
+        // keep the request inside /cases: no "." or ".." segments, plain or encoded
+        String path = ctx.req().getRequestURI();
+        if (!path.matches("/cases(/[A-Za-z0-9_-]+)*/?")) {
+            ctx.status(400).json(Map.of("error", "invalid path"));
+            return;
+        }
+        String query = ctx.queryString() == null ? "" : "?" + ctx.queryString();
+        relay(ctx, cases.send(ctx.req().getMethod(), path + query, ctx.bodyAsBytes(), ctx.contentType(),
+                origin(ctx), session.get().accessToken()));
+    }
+
+    private static void relay(Context ctx, HttpResponse<byte[]> response) {
+        ctx.status(response.statusCode());
+        response.headers().firstValue("Content-Type").ifPresent(ctx::contentType);
+        ctx.result(response.body());
+    }
+
+    private static void clearCookie(Context ctx) {
+        ctx.header("Set-Cookie", COOKIE + "=" + COOKIE_ATTRIBUTES + "; Max-Age=0");
+    }
+
+    /** nginx connects over loopback and must overwrite X-Client-Origin; otherwise the header is ignored. */
+    private static String origin(Context ctx) throws IOException {
+        String forwarded = ctx.header("X-Client-Origin");
+        if (forwarded != null && InetAddress.getByName(ctx.ip()).isLoopbackAddress()) {
+            return forwarded;
+        }
+        return ctx.ip();
     }
 }

@@ -12,6 +12,7 @@
 
     <modules>
         <module>apps/common</module>
+        <module>apps/employee-cli</module>
         <module>apps/employee-ui-server</module>
         <module>apps/auth-server</module>
         <module>apps/case-manager-server</module>
@@ -24,25 +25,6 @@
         <jackson.version>2.23.0</jackson.version>
         <slf4j.version>2.0.20</slf4j.version>
     </properties>
-
-    <!-- every module is an HTTP server, so they all share these -->
-    <dependencies>
-        <dependency>
-            <groupId>io.javalin</groupId>
-            <artifactId>javalin</artifactId>
-            <version>${javalin.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>com.fasterxml.jackson.core</groupId>
-            <artifactId>jackson-databind</artifactId>
-            <version>${jackson.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.slf4j</groupId>
-            <artifactId>slf4j-simple</artifactId>
-            <version>${slf4j.version}</version>
-        </dependency>
-    </dependencies>
 
     <build>
         <pluginManagement>
