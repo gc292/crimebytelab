@@ -12,6 +12,8 @@ import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.time.Duration;
+import java.util.Map;
+import java.util.UUID;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
@@ -55,29 +57,40 @@ final class ServerClient {
     }
 
     HttpResponse<String> get(String path) throws IOException, InterruptedException {
-        return send("GET", path, HttpRequest.BodyPublishers.noBody(), null);
-    }
-
-    HttpResponse<String> delete(String path) throws IOException, InterruptedException {
-        return send("DELETE", path, HttpRequest.BodyPublishers.noBody(), null);
+        var request = HttpRequest.newBuilder(server.resolve(path)).timeout(Duration.ofSeconds(10));
+        return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
 
     HttpResponse<String> postJson(String path, String json) throws IOException, InterruptedException {
-        return send("POST", path, HttpRequest.BodyPublishers.ofString(json), "application/json");
+        return post(path, HttpRequest.BodyPublishers.ofString(json), "application/json");
     }
 
-    HttpResponse<String> postFile(String path, Path file) throws IOException, InterruptedException {
-        return send("POST", path, HttpRequest.BodyPublishers.ofFile(file), "application/octet-stream");
+    /** multipart/form-data: the text fields, then the file (streamed) in the part "file". */
+    HttpResponse<String> postFile(String path, Map<String, String> fields, Path file)
+            throws IOException, InterruptedException {
+        String boundary = UUID.randomUUID().toString();
+        var head = new StringBuilder();
+        fields.forEach((name, value) -> head.append("--").append(boundary)
+                .append("\r\nContent-Disposition: form-data; name=\"").append(name)
+                .append("\"\r\n\r\n").append(value).append("\r\n"));
+        // quotes and line breaks would break out of the part header
+        String filename = file.getFileName().toString().replaceAll("[\"\r\n]", "_");
+        head.append("--").append(boundary)
+                .append("\r\nContent-Disposition: form-data; name=\"file\"; filename=\"").append(filename)
+                .append("\"\r\nContent-Type: application/octet-stream\r\n\r\n");
+        var body = HttpRequest.BodyPublishers.concat(
+                HttpRequest.BodyPublishers.ofString(head.toString()),
+                HttpRequest.BodyPublishers.ofFile(file),
+                HttpRequest.BodyPublishers.ofString("\r\n--" + boundary + "--\r\n"));
+        return post(path, body, "multipart/form-data; boundary=" + boundary);
     }
 
-    private HttpResponse<String> send(String method, String path, HttpRequest.BodyPublisher body,
-                                      String contentType) throws IOException, InterruptedException {
+    private HttpResponse<String> post(String path, HttpRequest.BodyPublisher body, String contentType)
+            throws IOException, InterruptedException {
         var request = HttpRequest.newBuilder(server.resolve(path))
                 .timeout(Duration.ofSeconds(10))
-                .method(method, body);
-        if (contentType != null) {
-            request.header("Content-Type", contentType);
-        }
+                .header("Content-Type", contentType)
+                .POST(body);
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
 

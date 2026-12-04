@@ -11,13 +11,14 @@ The client only holds an opaque session cookie (`__Host-session`), never the tok
 | `POST /auth/challenge` | no | Auth server, `POST /challenge` | none yet |
 | `POST /auth/login` | no | Auth server, `POST /login` | `login` |
 | `POST /auth/logout` | no | answered here | `logout` |
-| `GET /cases/{id}` | yes | Case Manager, same path | `read-case` |
-| `POST /cases/{id}/evidence?name={file name}` | yes | Case Manager, same path | `upload-evidence` |
+| `POST /cases/read` | yes | Case Manager, same path | `read-case` |
+| `POST /cases/evidence` | yes | Case Manager, same path | `upload-evidence` |
 | `POST /cases` | yes | Case Manager, same path | `create-case` (manager) |
-| `POST /cases/{id}/assignments` | yes | Case Manager, same path | `assign-case` (manager) |
-| `DELETE /cases/{id}` | yes | Case Manager, same path | `remove-case` (manager) |
+| `POST /cases/assign` | yes | Case Manager, same path | `assign-case` (manager) |
+| `POST /cases/remove` | yes | Case Manager, same path | `remove-case` (manager) |
 
-The server forwards any `GET`, `POST`, `PUT` or `DELETE` under `/cases`, with its query string and body. It does not check roles: the Case Manager must do that.
+The server forwards any `POST` to `/cases` or under it, with its body. Query strings are dropped.
+Case ids go in the body, never in the URL, so they do not appear in access logs; see the [request bodies](../employee-cli/README.md#request-bodies). It does not check roles: the Case Manager must do that.
 
 ## Responses
 

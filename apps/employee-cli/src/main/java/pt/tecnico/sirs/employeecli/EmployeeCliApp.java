@@ -5,9 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.net.URLEncoder;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
@@ -68,11 +66,11 @@ public class EmployeeCliApp {
             case "health" -> print(client().get("/health"));
             case "login" -> login();
             case "logout" -> print(client().postJson("/auth/logout", ""));
-            case "read-case" -> print(client().get(casePath()));
+            case "read-case" -> postCaseId("/cases/read");
             case "upload-evidence" -> uploadEvidence();
             case "create-case" -> createCase();
             case "assign-case" -> assignCase();
-            case "remove-case" -> print(client().delete(casePath()));
+            case "remove-case" -> postCaseId("/cases/remove");
             default -> System.out.println("Unknown command. Type 'help'.");
         }
     }
@@ -96,13 +94,12 @@ public class EmployeeCliApp {
     }
 
     private void uploadEvidence() throws IOException, GeneralSecurityException, InterruptedException {
-        String path = casePath();
+        String caseId = ask("Case id");
         Path file = Path.of(ask("File"));
         if (!Files.isRegularFile(file)) {
             throw new IOException("Not a file: " + file);
         }
-        String name = URLEncoder.encode(file.getFileName().toString(), StandardCharsets.UTF_8);
-        print(client().postFile(path + "/evidence?name=" + name, file));
+        print(client().postFile("/cases/evidence", Map.of("caseId", caseId), file));
     }
 
     private void createCase() throws IOException, GeneralSecurityException, InterruptedException {
@@ -115,11 +112,11 @@ public class EmployeeCliApp {
 
     // TODO: sign the assignment with the manager's key (docs/DESIGN.md, signed actions)
     private void assignCase() throws IOException, GeneralSecurityException, InterruptedException {
-        String path = casePath();
         var fields = Map.of(
+                "caseId", ask("Case id"),
                 "userId", ask("User id"),
                 "caseRole", ask("Case role (lead, examiner, reviewer)"));
-        print(client().postJson(path + "/assignments", json(fields)));
+        print(client().postJson("/cases/assign", json(fields)));
     }
 
     /** One client for the whole run, so the session cookie is kept between commands. */
@@ -130,13 +127,10 @@ public class EmployeeCliApp {
         return client;
     }
 
-    private String casePath() throws IOException {
-        String id = ask("Case id");
-        // the same characters the UI server accepts, so the input cannot change the route
-        if (!id.matches("[A-Za-z0-9_-]+")) {
-            throw new IllegalArgumentException("Invalid case id");
-        }
-        return "/cases/" + id;
+    /** Case ids travel only in request bodies, never in URLs, which end up in logs. */
+    private void postCaseId(String route) throws IOException, GeneralSecurityException, InterruptedException {
+        String body = json(Map.of("caseId", ask("Case id")));
+        print(client().postJson(route, body));
     }
 
     private String ask(String label) throws IOException {

@@ -55,12 +55,9 @@ public class EmployeeUIServerApp {
             config.routes.post("/auth/logout", app::logout);
 
             // session needed
-            config.routes.get("/cases", app::toCaseManager);
+            // POST only, so that case ids travel in the body and never in a URL
             config.routes.post("/cases", app::toCaseManager);
-            config.routes.get("/cases/<path>", app::toCaseManager);
             config.routes.post("/cases/<path>", app::toCaseManager);
-            config.routes.put("/cases/<path>", app::toCaseManager);
-            config.routes.delete("/cases/<path>", app::toCaseManager);
 
             config.routes.exception(IOException.class, (e, ctx) -> {
                 System.err.println("Internal server unreachable: " + e);
@@ -119,8 +116,8 @@ public class EmployeeUIServerApp {
             ctx.status(400).json(Map.of("error", "invalid path"));
             return;
         }
-        String query = ctx.queryString() == null ? "" : "?" + ctx.queryString();
-        relay(ctx, cases.send(ctx.req().getMethod(), path + query, ctx.bodyAsBytes(), ctx.contentType(),
+        // the query string is deliberately not forwarded
+        relay(ctx, cases.send("POST", path, ctx.bodyAsBytes(), ctx.contentType(),
                 origin(ctx), session.get().accessToken()));
     }
 

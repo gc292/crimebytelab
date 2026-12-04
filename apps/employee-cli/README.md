@@ -9,11 +9,11 @@ See the [project README](../../README.md#employee-cli) for how to build, install
 |---|---|---|
 | `login` | username, password | `POST /auth/login` |
 | `logout` | | `POST /auth/logout` |
-| `read-case` | case id | `GET /cases/{id}` |
-| `upload-evidence` | case id, file | `POST /cases/{id}/evidence?name={file name}`, file as the body |
+| `read-case` | case id | `POST /cases/read` |
+| `upload-evidence` | case id, file | `POST /cases/evidence` |
 | `create-case` (manager) | case number, title, requester | `POST /cases` |
-| `assign-case` (manager) | case id, user id, case role | `POST /cases/{id}/assignments` |
-| `remove-case` (manager) | case id | `DELETE /cases/{id}` |
+| `assign-case` (manager) | case id, user id, case role | `POST /cases/assign` |
+| `remove-case` (manager) | case id | `POST /cases/remove` |
 | `health` | | `GET /health` |
 | `help` | | none |
 | `exit` | | none |
@@ -25,11 +25,12 @@ The CLI offers every command to every user. The Case Manager must enforce what e
 | Command | Content type | Body |
 |---|---|---|
 | `login` | `application/json` | `{"username": "...", "password": "..."}` |
+| `read-case`, `remove-case` | `application/json` | `{"caseId": "..."}` |
 | `create-case` | `application/json` | `{"number": "...", "title": "...", "requester": "..."}` |
-| `assign-case` | `application/json` | `{"userId": "...", "caseRole": "lead" \| "examiner" \| "reviewer"}` |
-| `upload-evidence` | `application/octet-stream` | the bytes of the file |
+| `assign-case` | `application/json` | `{"caseId": "...", "userId": "...", "caseRole": "lead" \| "examiner" \| "reviewer"}` |
+| `upload-evidence` | `multipart/form-data` | field `caseId`, then part `file` with the file name and bytes |
 
-A case id may contain only letters, digits, `_` and `-`.
+Case ids and file names are sent only in request bodies, never in URLs, so they do not appear in access logs.
 Each command prints the HTTP status code and the response body.
 The session cookie is kept in memory, so leaving the program discards it.
 
