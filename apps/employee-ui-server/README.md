@@ -28,6 +28,7 @@ Case ids go in the body, never in the URL, so they do not appear in access logs;
 | `204` on logout | The session is removed and the cookie cleared |
 | `400` | Invalid path under `/cases` |
 | `401` | Login failed, or no valid session |
+| `429` | More than 10 challenge or login requests from one address in a minute |
 | `502` | An internal server is unreachable or sent an incomplete login reply |
 
 Other statuses from the Auth server challenge and from the Case Manager are passed on unchanged.
@@ -47,6 +48,7 @@ They are kept in memory for now, so a restart logs everyone out.
 ## Current limitations
 
 - The Auth server and the Case Manager do not implement the forwarded requests yet.
-- In the current lab, nginx serves only a static test page and does not forward requests to this server.
+- The rate limit counters are kept in memory, so a restart clears them.
+- The server does not serve a web page; employees use the CLI.
 - Logout does not revoke the refresh token in the Auth server.
 - Javalin's default request size limit (about 1 MB) restricts evidence uploads.

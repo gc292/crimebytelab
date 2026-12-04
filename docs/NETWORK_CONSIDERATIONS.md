@@ -17,11 +17,11 @@ Vagrant creates the VMs, attaches the interfaces and assigns the addresses. Ansi
 
 ## Traffic and service bindings
 
-- **Employee access.** The Employee UI runs both WireGuard and nginx. On `external`, the UI should accept only WireGuard at `10.10.10.11:51820/UDP`. The browser reaches `https://ui.crimebytelab.test` at `10.10.90.1:443` through the tunnel. nginx requires a client certificate. Traffic received over the tunnel must stay on the UI.
+- **Employee access.** The Employee UI runs both WireGuard and the Java UI server. On `external`, the UI should accept only WireGuard at `10.10.10.11:51820/UDP`. The CLI reaches `https://ui.crimebytelab.test` at `10.10.90.1:443` through the tunnel. The server requires a client certificate. Traffic received over the tunnel must stay on the UI.
 - **Internal application traffic.** The UI reaches the Session Store on its own segment and reaches Auth Manager and Case Manager through the Internal Firewall. The firewall permits the UI to reach only the required service ports on the two managers. Each manager reaches its PostgreSQL server directly on its own segment. Each database restricts access to its designated caller.
 - **Management.** Use the hypervisor's separate network for Vagrant and Ansible SSH. Restrict management SSH to the host. Validate that the Employee cannot use that network to reach the UI or bypass the application network rules.
 
-Use TLS between machines and give each VM that terminates TLS its own certificate. The WireGuard keys and browser mTLS credentials are separate. The choice of mTLS on internal links and the use of TLS between nginx and Java on the same VM are still open.
+Use TLS between machines and give each VM that terminates TLS its own certificate. The WireGuard keys and client mTLS credentials are separate. The choice of mTLS on internal links is still open.
 
 ## Current validation
 

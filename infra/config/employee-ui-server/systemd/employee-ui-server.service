@@ -1,0 +1,20 @@
+[Unit]
+Description=CrimeByteLab Employee UI server
+Requires=wg-quick@wg0.service
+After=wg-quick@wg0.service
+
+[Service]
+DynamicUser=yes
+# the TLS files stay readable by root only; systemd hands the service its own copies
+LoadCredential=keystore.p12:/etc/crimebytelab/tls/keystore.p12
+LoadCredential=truststore.p12:/etc/crimebytelab/tls/truststore.p12
+EnvironmentFile=/etc/crimebytelab/tls/keystore.env
+Environment=TLS_DIR=%d BIND=10.10.90.1 PORT=443
+ExecStart=/usr/bin/java -jar /opt/crimebytelab/employee-ui-server.jar
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

@@ -14,9 +14,11 @@ dir="$here/vms/$name"
 
 [ -f "$ca/cert.pem" ] || { echo "run ca-init.sh first" >&2; exit 1; }
 
-# the certificate is valid for the VM name, loopback (nginx -> Java) and every address of the VM
+# the certificate is valid for the VM name, loopback and every address of the VM
 san="DNS:$name,DNS:localhost,IP:127.0.0.1"
 for ip in "$@"; do san="$san,IP:$ip"; done
+# the name the employees use to reach the UI server
+[ "$name" != employee-ui-server ] || san="$san,DNS:ui.crimebytelab.test"
 
 if [ -f "$dir/cert.pem" ] && [ "$(cat "$dir/san.txt" 2>/dev/null)" = "$san" ]; then
     echo "unchanged $name"

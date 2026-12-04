@@ -4,7 +4,7 @@
   vars:
     packages:
       employee: [wireguard-tools, openjdk-21-jre-headless]
-      employee-ui-server: [nginx, openjdk-21-jre-headless, wireguard-tools, iptables-persistent]
+      employee-ui-server: [openjdk-21-jre-headless, wireguard-tools, iptables-persistent]
       auth-server: [nginx, openjdk-21-jre-headless]
       case-manager-server: [nginx, openjdk-21-jre-headless]
       session-database: [postgresql-16]

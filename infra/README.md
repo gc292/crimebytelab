@@ -36,42 +36,6 @@ The Employee is the only VM with Xfce and Firefox. Open its console in virt-mana
 | Employee | `ip route get 10.10.90.1` | Checks that Linux selects `wg0` and the Employee's tunnel source address. |
 | Employee | `ping -c 3 10.10.90.1` | Sends test traffic through the tunnel and triggers a WireGuard handshake. |
 | Employee and Employee UI | `sudo wg show wg0` | Shows the peer, the latest handshake and the amount of data transferred. |
-| Host | `vagrant upload apps/employee-ui-server/static/index.html /tmp/crimebytelab-index.html employee-ui-server` | Copies the test page to a staging location on the UI through the management connection. |
-| Employee UI | `sudo install -D -m 644 /tmp/crimebytelab-index.html /var/www/crimebytelab/index.html` | Copies the page to the site directory and makes it readable by nginx. |
-
-## Static UI smoke test
-
-On the Employee UI, create `/etc/nginx/sites-available/crimebytelab-test` with this configuration:
-
-```nginx
-server {
-    listen 10.10.90.1:80;
-    root /var/www/crimebytelab;
-}
-```
-
-The listener uses the tunnel address. The web root contains the `index.html` copied in the previous step.
-
-On the Employee UI, enable the test site, remove the default site link if present, and check the configuration:
-
-```sh
-sudo ln -s /etc/nginx/sites-available/crimebytelab-test /etc/nginx/sites-enabled/crimebytelab-test
-sudo unlink /etc/nginx/sites-enabled/default
-sudo nginx -t
-```
-
-After the syntax check passes, start nginx with the new configuration and inspect its HTTP listener:
-
-```sh
-sudo systemctl restart nginx
-sudo ss -ltnp 'sport = :80'
-```
-
-The expected listener is `10.10.90.1:80`.
-
-In Firefox on the Employee, open `http://10.10.90.1/`. The expected page reads **CrimeByteLab** and **Página de teste da Employee UI.**
-
-To test the same URL without the tunnel, run `sudo ip link set dev wg0 down` on the Employee only and reload the page with `Ctrl+Shift+R`. Restore the tunnel with `sudo ip link set dev wg0 up` and check the route again with `ip route get 10.10.90.1`.
 
 ## Save the WireGuard configuration
 

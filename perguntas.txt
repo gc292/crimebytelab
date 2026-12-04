@@ -1,7 +1,0 @@
-O UI to employee pode ser um CLI? 
-Podemos distribuir os certs com Ansible?
-
-
-
-Para verificar:
-Não preciso de nginx no employee ui server

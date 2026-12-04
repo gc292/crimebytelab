@@ -8,6 +8,7 @@ import pt.tecnico.sirs.common.Tls;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.http.HttpResponse;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
 
@@ -28,6 +29,8 @@ public class EmployeeUIServerApp {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final SessionStore sessions = new SessionStore();
+    // challenge and login share the budget of each client address
+    private final RateLimiter loginAttempts = new RateLimiter(10, Duration.ofMinutes(1), Clock.systemUTC());
     private final Backend auth;
     private final Backend cases;
 
@@ -67,10 +70,16 @@ public class EmployeeUIServerApp {
     }
 
     private void challenge(Context ctx) throws IOException, InterruptedException {
+        if (tooManyAttempts(ctx)) {
+            return;
+        }
         relay(ctx, auth.send("POST", "/challenge", ctx.bodyAsBytes(), ctx.contentType(), origin(ctx), null));
     }
 
     private void login(Context ctx) throws IOException, InterruptedException {
+        if (tooManyAttempts(ctx)) {
+            return;
+        }
         var response = auth.send("POST", "/login", ctx.bodyAsBytes(), ctx.contentType(), origin(ctx), null);
 
         // whatever happens next, the cookie the client came with stops being valid
@@ -94,6 +103,15 @@ public class EmployeeUIServerApp {
         String id = sessions.create(userId, role, accessToken, Duration.ofSeconds(expiresIn), refreshToken);
         ctx.header("Set-Cookie", COOKIE + "=" + id + COOKIE_ATTRIBUTES);
         ctx.json(Map.of("userId", userId, "role", role));
+    }
+
+    /** Uses the connection's address, which the client cannot choose with a header. */
+    private boolean tooManyAttempts(Context ctx) {
+        if (loginAttempts.allow(ctx.ip())) {
+            return false;
+        }
+        ctx.status(429).json(Map.of("error", "too many attempts"));
+        return true;
     }
 
     private void logout(Context ctx) {
@@ -131,7 +149,7 @@ public class EmployeeUIServerApp {
         ctx.header("Set-Cookie", COOKIE + "=" + COOKIE_ATTRIBUTES + "; Max-Age=0");
     }
 
-    /** nginx connects over loopback and must overwrite X-Client-Origin; otherwise the header is ignored. */
+    /** X-Client-Origin is only accepted over loopback; employees connect directly, so theirs is ignored. */
     private static String origin(Context ctx) throws IOException {
         String forwarded = ctx.header("X-Client-Origin");
         if (forwarded != null && InetAddress.getByName(ctx.ip()).isLoopbackAddress()) {

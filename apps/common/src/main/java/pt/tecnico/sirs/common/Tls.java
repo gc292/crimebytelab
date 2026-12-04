@@ -14,8 +14,8 @@ import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
 
 /**
- * The only listener of an application: TLS with mutual authentication, on loopback.
- * nginx is the sole client, with a certificate of the Infra CA.
+ * The only listener of an application: TLS with mutual authentication, on loopback by default.
+ * Clients need a certificate of the Infra CA.
  * Settings come from the environment (set by the systemd unit):
  * BIND (127.0.0.1), PORT (8443), TLS_DIR (keystore.p12 and truststore.p12), KEYSTORE_PASSWORD.
  */

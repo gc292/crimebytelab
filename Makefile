@@ -20,7 +20,7 @@ vm-certs: ca
 	@python3 -c 'import yaml; [print(n, *m["interfaces"].values()) for n, m in yaml.safe_load(open("infra/topology.yml"))["machines"].items()]' \
 	| while read -r vm_and_ips; do infra/ca/issue-vm-cert.sh $$vm_and_ips || exit 1; done
 
-# certificates of the Employee and the Employee UI; needs both VMs running
+# certificate of the Employee; needs its VM running
 employee-certs:
 	infra/scripts/issue-certificates.sh
 

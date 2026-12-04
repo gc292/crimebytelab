@@ -54,13 +54,13 @@ sudo apt update && sudo apt install vagrant ansible
 | `case-manager-server` | cases `10.10.50.12` |
 | `case-manager-database` | cases `10.10.50.22` |
 
-All four application networks use /24. The Employee UI VM will terminate the VPN and serve nginx over the tunnel. The Employee workstation is the only VM planned to run a graphical desktop.
+All four application networks use /24. The Employee UI VM will terminate the VPN and run the Java server over the tunnel. The Employee workstation is the only VM planned to run a graphical desktop.
 See the [network considerations](docs/NETWORK_CONSIDERATIONS.md) and [deployment notes](infra/README.md).
 
 ## Current state
 
-Only the path from the Employee to the Employee UI works end to end: WireGuard, then nginx with mTLS serving a static test page.
-Deployment of the Java applications, the databases, and the internal firewall and routing are still pending.
+Only the path from the Employee to the Employee UI works end to end: WireGuard, then mTLS to the Employee UI server, which answers `/health`.
+Deployment of the other Java applications, the databases, and the internal firewall and routing are still pending.
 
 ## Setup
 
@@ -85,7 +85,7 @@ Run these on the host, from the repository root, in this order.
    make pki
    ```
 
-4. Issue and install the certificates of the Employee and the Employee UI. Each VM generates its own key, and the host signs it with the Infra CA:
+4. Issue and install the certificate of the Employee. The VM generates its own key, and the host signs it with the Infra CA:
 
    ```sh
    make employee-certs
@@ -103,14 +103,12 @@ Run these on the host, from the repository root, in this order.
    infra/scripts/configure-wireguard-peers.sh
    ```
 
-6. Copy the test page to the Employee UI:
+6. Build the Java applications and copy the Employee UI server to its VM:
 
    ```sh
-   vagrant upload apps/employee-ui-server/static/index.html /tmp/index.html employee-ui-server
-   vagrant ssh employee-ui-server -c 'sudo install -D -m 644 /tmp/index.html /var/www/crimebytelab/index.html'
+   mvn clean package
+   vagrant upload apps/employee-ui-server/target/employee-ui-server-1.0-SNAPSHOT.jar /home/vagrant/employee-ui-server.jar employee-ui-server
    ```
-
-The Java applications can be built with `mvn clean package` (JARs in `apps/<module>/target/`). They are not needed for the steps below.
 
 ## Start the system
 
@@ -121,7 +119,7 @@ The Java applications can be built with `mvn clean package` (JARs in `apps/<modu
    vagrant ssh employee -c 'sudo bash /mnt/crimebytelab-config/wireguard.sh'
    ```
 
-2. Configure HTTPS on the Employee UI, then apply its firewall:
+2. Install and start the Employee UI server, then apply its firewall:
 
    ```sh
    vagrant ssh employee-ui-server -c 'sudo bash /mnt/crimebytelab-config/https.sh'
@@ -145,20 +143,19 @@ vagrant ssh employee -c 'ping -c 3 10.10.90.1'
 vagrant ssh employee -c 'sudo wg show wg0'
 ```
 
-Request the page with the client certificate. This should print the HTML of the test page:
+Call the server with the client certificate. This should print its status:
 
 ```sh
-vagrant ssh employee -c 'curl --cacert crimebytelab-infra-ca.crt --cert tls/employee.crt --key tls/employee.key https://ui.crimebytelab.test/'
+vagrant ssh employee -c 'curl --cacert crimebytelab-infra-ca.crt --cert tls/employee.crt --key tls/employee.key https://ui.crimebytelab.test/health'
 ```
 
-Request it without the client certificate. nginx should refuse with `400 No required SSL certificate was sent`:
+Call it without the client certificate. The TLS connection should fail:
 
 ```sh
-vagrant ssh employee -c 'curl --cacert crimebytelab-infra-ca.crt https://ui.crimebytelab.test/'
+vagrant ssh employee -c 'curl --cacert crimebytelab-infra-ca.crt https://ui.crimebytelab.test/health'
 ```
 
-To test in the browser, open the Employee console (in virt-manager, use the `qemu:///system` connection). In Firefox, import `/home/vagrant/crimebytelab-infra-ca.crt` as a certificate authority and `/home/vagrant/tls/employee.p12` as your certificate, then open `https://ui.crimebytelab.test/`.
-If the graphical login has not started, run `vagrant ssh employee -c 'sudo systemctl start lightdm'`.
+If the server does not answer, read its log with `vagrant ssh employee-ui-server -c 'sudo journalctl -u employee-ui-server'`.
 
 ## Employee CLI
 
@@ -184,7 +181,7 @@ Then run it, with the system started:
 sh employee-cli/bin/employee-cli
 ```
 
-For now, `health` should answer `404`: nginx serves only the static page, but receiving that answer shows that mTLS worked.
+`health` should answer `200`, which shows that mTLS worked.
 
 ## Demonstration
 

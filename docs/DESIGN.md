@@ -17,7 +17,7 @@ Threats named in the scenario: outside attackers, an authorised user exceeding p
 ## 2. Machines and networks
 
 Vagrant defines eight VMs and four isolated networks in `infra/topology.yml` for KVM/libvirt and VirtualBox.
-The Employee UI VM will terminate WireGuard on `external` at `10.10.10.11:51820/UDP`. nginx will require mTLS on the tunnel interface at `10.10.90.1:443`. The Employee workstation is the only guest planned to run a desktop.
+The Employee UI VM will terminate WireGuard on `external` at `10.10.10.11:51820/UDP`. The Java UI server requires mTLS on the tunnel interface at `10.10.90.1:443`. The Employee workstation is the only guest planned to run a desktop.
 The internal firewall connects `ui`, `auth` and `cases`. Each manager shares its segment with its own PostgreSQL server.
 
 ### WireGuard device enrolment
@@ -32,8 +32,8 @@ Routing and firewall rules are pending. See the intended policy in the [network 
 
 | Decision | Status |
 |---|---|
-| nginx stays in front of the Java service. It terminates the client TLS and opens a **new** TLS connection to Java. No plaintext inside a machine. | Decided |
-| Java listens only on `127.0.0.1:8443`, over TLS, and accepts only nginx's certificate. | Decided |
+| No reverse proxy in front of the Employee UI server: Java terminates the client mTLS itself. This leaves one TLS configuration and one hop less to secure, but exposes Java directly to the tunnel. | Decided |
+| The Employee UI server listens only on the tunnel address, `10.10.90.1:443`, and requires a client certificate of the Infra CA. | Decided |
 | Mutual authentication on every hop between machines. | Decided |
 | Health checks use HTTPS. | Decided |
 | PostgreSQL accepts only TLS with a password (scram-sha-256, generated on the host and kept outside Git). Each database VM has a certificate from the Infra CA and clients verify it (`sslmode=verify-full`). Client-certificate login is a later hardening. | Decided |
@@ -41,7 +41,7 @@ Routing and firewall rules are pending. See the intended policy in the [network 
 | **One certificate per VM**, valid as TLS server and client, with the machine name, loopback and all the machine's addresses as names. | Decided |
 | CA scripts run on the host (the Ansible control node). CA keys never reach a VM; each VM receives only its own files. | Decided |
 | Keys live in a PKCS12 keystore or files readable only by the service user, outside the database. No separate key-management server. | Proposed |
-| UI server forwards the real client address in `X-Client-Origin`. nginx accepts that header only from machines listed in `origin_relays`, identified by certificate; otherwise it uses the connection's address. | Decided |
+| UI server forwards the real client address in `X-Client-Origin`. Auth and Case Manager must accept that header only from the UI server, identified by certificate. | Decided |
 
 ## 5. Authentication
 
@@ -52,7 +52,7 @@ Routing and firewall rules are pending. See the intended policy in the [network 
 | No TOTP. | Decided |
 | Challenge: server nonce (at least 128 bits, single use, about 60 s) and a client nonce. The client signs `LOGIN ‖ userId ‖ serverNonce ‖ clientNonce ‖ serverId`. | Proposed |
 | The UI server relays the challenge, so TLS channel binding cannot span client to Auth. Protection comes from the nonces, `serverId` and the purpose label; the UI server is a semi-trusted relay. | Proposed |
-| Brute-force protection: nginx `limit_req` on login routes; per-account exponential backoff (not a hard lock); generic errors; every attempt logged to `auth_log`. | Decided |
+| Brute-force protection: UI server limits challenge and login requests to 10 per minute per client address; per-account exponential backoff (not a hard lock); generic errors; every attempt logged to `auth_log`. | Decided |
 | Auth Manager issues short-lived signed JWTs (about 5 to 15 minutes) with `sub`, `role`, `jti`, `amr`, and a refresh token. | Proposed |
 | Case Manager verifies tokens **locally** with Auth's public key. It does not poll Auth. | Proposed |
 | Refresh tokens are rotated; presenting a used one revokes the whole family. Auth stores only their hash. | Proposed |

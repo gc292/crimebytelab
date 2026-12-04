@@ -23,16 +23,13 @@ ca_public=$(openssl x509 -in "$ca_dir/cert.pem" -pubkey -noout)
 key_public=$(openssl pkey -in "$ca_dir/key.pem" -pubout)
 test "$ca_public" = "$key_public"
 
-for machine in employee-ui-server employee; do
+for machine in employee; do
     vagrant ssh "$machine" -c "sudo bash -s -- '$machine'" <<'REMOTE'
 set -euo pipefail
 umask 077
 install -d -m 700 /etc/crimebytelab/tls
 if [[ ! -s /etc/crimebytelab/tls/private.key ]]; then
     existing=/home/vagrant/tls/employee.key
-    if [[ $1 == employee-ui-server ]]; then
-        existing=/etc/nginx/tls/ui.key
-    fi
     if [[ -s $existing ]]; then
         install -m 600 "$existing" /etc/crimebytelab/tls/private.key
     else
@@ -47,29 +44,17 @@ chmod 644 /home/vagrant/crimebytelab.csr
 REMOTE
     vagrant ssh "$machine" -c 'cat /home/vagrant/crimebytelab.csr' > "$ca_dir/$machine.csr"
     openssl req -in "$ca_dir/$machine.csr" -noout -verify
-    if [[ $machine == employee-ui-server ]]; then
-        extensions=infra/config/employee-ui-server/tls/ui.ext
-    else
-        extensions=infra/config/employee/tls/employee.ext
-    fi
     openssl x509 -req -in "$ca_dir/$machine.csr" \
         -CA "$ca_dir/cert.pem" -CAkey "$ca_dir/key.pem" \
         -set_serial "0x$(openssl rand -hex 16)" \
-        -days 90 -sha256 -extfile "$extensions" \
+        -days 90 -sha256 -extfile infra/config/employee/tls/employee.ext \
         -out "$ca_dir/$machine.crt"
     vagrant upload "$ca_dir/$machine.crt" /home/vagrant/crimebytelab.crt "$machine"
     vagrant upload "$ca_dir/cert.pem" /home/vagrant/crimebytelab-infra-ca.crt "$machine"
     vagrant ssh "$machine" -c "sudo bash -s -- '$machine'" <<'REMOTE'
 set -euo pipefail
-if [[ $1 == employee-ui-server ]]; then
-    install -d -m 700 /etc/nginx/tls
-    install -m 600 /etc/crimebytelab/tls/private.key /etc/nginx/tls/ui.key
-    install -m 644 /home/vagrant/crimebytelab.crt /etc/nginx/tls/ui.crt
-    install -m 644 /home/vagrant/crimebytelab-infra-ca.crt /etc/nginx/tls/infra-ca.crt
-else
-    install -d -m 700 -o vagrant -g vagrant /home/vagrant/tls
-    install -m 600 -o vagrant -g vagrant /etc/crimebytelab/tls/private.key /home/vagrant/tls/employee.key
-    install -m 644 -o vagrant -g vagrant /home/vagrant/crimebytelab.crt /home/vagrant/tls/employee.crt
-fi
+install -d -m 700 -o vagrant -g vagrant /home/vagrant/tls
+install -m 600 -o vagrant -g vagrant /etc/crimebytelab/tls/private.key /home/vagrant/tls/employee.key
+install -m 644 -o vagrant -g vagrant /home/vagrant/crimebytelab.crt /home/vagrant/tls/employee.crt
 REMOTE
 done
