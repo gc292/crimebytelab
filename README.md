@@ -18,7 +18,7 @@ This README explains how to install, run, and demonstrate the prototype.
 
 ## Installation
 
-The lab defines nine Ubuntu VMs across four isolated networks, using KVM/libvirt or VirtualBox.
+The lab defines seven Ubuntu VMs across four isolated networks, using KVM/libvirt or VirtualBox.
 Vagrant creates the VMs and assigns their network interfaces and static IPs.
 Run commands from the project root.
 
@@ -29,7 +29,7 @@ Run commands from the project root.
 - OpenSSL 1.1.1 or newer
 - Python 3 with PyYAML (used by `make pki`)
 - Vagrant, Ansible and Make
-- 5.5 GiB of guest RAM (1.5 GiB for Employee, 512 MiB for each server), plus hypervisor overhead
+- 5 GiB of guest RAM (2 GiB for Employee, 512 MiB for each server), plus hypervisor overhead
 
 On Ubuntu, Vagrant is installed from [HashiCorp's repository](https://developer.hashicorp.com/vagrant/install):
 
@@ -47,10 +47,8 @@ sudo apt update && sudo apt install vagrant ansible
 |---|---|
 | `employee` | external `10.10.10.10` |
 | `employee-ui-server` | external `10.10.10.11`, ui `10.10.20.11` |
-| `session-database` | ui `10.10.20.12` |
 | `internal-firewall` | ui `10.10.20.254`, auth `10.10.40.254`, cases `10.10.50.254` |
 | `auth-server` | auth `10.10.40.11` |
-| `auth-database` | auth `10.10.40.21` |
 | `case-manager-server` | cases `10.10.50.12` |
 | `case-manager-database` | cases `10.10.50.22` |
 | `key-vault` | cases `10.10.50.32` |
@@ -61,7 +59,7 @@ See the [network considerations](docs/NETWORK_CONSIDERATIONS.md) and [deployment
 ## Current state
 
 Only the path from the Employee to the Employee UI works end to end: WireGuard, then mTLS to the Employee UI server, which answers `/health`.
-Deployment of the other Java applications, the databases, and the internal firewall and routing are still pending.
+Deployment of the other Java applications, the case database, and the internal firewall and routing are still pending.
 
 ## Setup
 
@@ -160,7 +158,7 @@ If the server does not answer, read its log with `vagrant ssh employee-ui-server
 
 ## Employee CLI
 
-The commands are `login`, `logout`, `read-case` and `upload-evidence`, plus `create-case`, `assign-case` and `remove-case` for managers (checked by the CLI, the UI server and the Case Manager), and `help`, `health` and `exit`. The Auth server and the Case Manager do not implement them yet. Run `make deps VM=employee` first, so the Employee has Java 21.
+The commands are `login`, `logout`, `list-cases`, `read-case` and `upload-evidence`, plus `create-case`, `assign-case` and `remove-case` for managers (checked by the CLI, the UI server and the Case Manager), and `help`, `health` and `exit`. The Auth server checks the password and issues the tokens; the Case Manager implements the case commands. Run `make deps VM=employee` first, so the Employee has Java 21.
 
 Build on the host and copy the program to the Employee. The `appassembler` plug-in writes the `employee-cli` script (and `employee-cli.bat` for Windows):
 
@@ -186,7 +184,7 @@ sh employee-cli/bin/employee-cli
 
 ## Local test without VMs
 
-Runs the Employee CLI and the three servers on the host, with mock answers from the Auth server and the Case Manager (`MOCK=true`, never to be set in a deployment). It uses mutual TLS, but not WireGuard, nginx or the firewalls.
+Runs the Employee CLI and the servers on the host. The Case Manager needs the PostgreSQL server programs (`sudo apt install postgresql`, or set `PGBIN`), and keeps its database and the encrypted evidence in `target/local/`. It uses mutual TLS, but not WireGuard or the firewalls.
 
 ```sh
 make pki
@@ -196,9 +194,9 @@ infra/scripts/run-local.sh
 
 For a demonstration, `infra/scripts/run-local.sh --debug` also shows the certificates each side verifies and the sessions and cookies as they are created and revoked. The command `no-cert-test` shows a client without certificate being refused.
 
-The access tokens are real JWTs, signed by the Auth server and verified by the Case Manager with the key pair that `make pki` creates in `pki/vms/auth-server/`. To see a session expire quickly, set their lifetime in seconds: `TOKEN_TTL=30 infra/scripts/run-local.sh --debug`.
+The access tokens are real JWTs, signed by the Auth server and verified by the Case Manager with the key pair that `make pki` creates in `pki/vms/auth-server/`. The UI server renews them with a refresh token. To see that happen quickly, set their lifetime in seconds: `TOKEN_TTL=30 infra/scripts/run-local.sh --debug`.
 
-Log in as `bob` (manager) or `charlie` (examiner), password `test`.
+Log in as `bob` (manager) or `charlie` (examiner), password `test`. The accounts are in the Auth server's code ([UserStore.java](apps/auth-server/src/main/java/pt/tecnico/sirs/authserver/UserStore.java)), with only bcrypt hashes of the passwords. The database starts empty: as `bob`, use `create-case`, then `assign-case` with Charlie's user id, `33333333-3333-4333-8333-333333333333`. `mvn clean` deletes the local data.
 
 ## Key Vault
 

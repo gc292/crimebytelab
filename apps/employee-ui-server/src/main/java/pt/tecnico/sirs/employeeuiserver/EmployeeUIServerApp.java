@@ -1,5 +1,6 @@
 package pt.tecnico.sirs.employeeuiserver;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.javalin.Javalin;
 import io.javalin.http.Context;
@@ -12,6 +13,7 @@ import java.net.http.HttpResponse;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -19,8 +21,9 @@ import java.util.Set;
  * logged-in user go to the Case Manager, with the user's access token.
  * The client only ever holds an opaque session cookie, never the tokens.
  *
- * Expected from the Auth server: POST /challenge and POST /login. A successful login answers
- * 200 {"userId", "role", "accessToken", "accessExpiresIn" (seconds), "refreshToken"}.
+ * Expected from the Auth server: POST /login and POST /refresh, which answer
+ * 200 {"userId", "role", "accessToken", "accessExpiresIn" (seconds), "refreshToken"},
+ * and POST /logout.
  *
  * AUTH_URL and CASES_URL override the addresses of the two servers.
  */
@@ -32,7 +35,7 @@ public class EmployeeUIServerApp {
     private static final Set<String> MANAGER_ONLY = Set.of("/cases", "/cases/assign", "/cases/remove");
 
     private final SessionStore sessions = new SessionStore();
-    // challenge and login share the budget of each client address
+    // login attempts of each client address
     private final RateLimiter loginAttempts = new RateLimiter(10, Duration.ofMinutes(1), Clock.systemUTC());
     private final Backend auth;
     private final Backend cases;
@@ -55,7 +58,6 @@ public class EmployeeUIServerApp {
             config.routes.before(ctx -> ctx.header("Cache-Control", "no-store"));
 
             // no session needed
-            config.routes.post("/auth/challenge", app::challenge);
             config.routes.post("/auth/login", app::login);
 
             config.routes.post("/auth/logout", app::logout);
@@ -72,13 +74,6 @@ public class EmployeeUIServerApp {
         }).start();
     }
 
-    private void challenge(Context ctx) throws IOException, InterruptedException {
-        if (tooManyAttempts(ctx)) {
-            return;
-        }
-        relay(ctx, auth.send("POST", "/challenge", ctx.bodyAsBytes(), ctx.contentType(), origin(ctx), null));
-    }
-
     private void login(Context ctx) throws IOException, InterruptedException {
         if (tooManyAttempts(ctx)) {
             return;
@@ -86,7 +81,7 @@ public class EmployeeUIServerApp {
         var response = auth.send("POST", "/login", ctx.bodyAsBytes(), ctx.contentType(), origin(ctx), null);
 
         // whatever happens next, the cookie the client came with stops being valid
-        sessions.revoke(ctx.cookie(COOKIE));
+        endSession(ctx);
         if (response.statusCode() != 200) {
             clearCookie(ctx);
             ctx.status(401).json(Map.of("error", "login failed"));
@@ -95,15 +90,13 @@ public class EmployeeUIServerApp {
 
         var reply = JSON.readTree(response.body());
         String userId = reply.path("userId").asText();
-        String role = reply.path("role").asText();
-        String accessToken = reply.path("accessToken").asText();
-        String refreshToken = reply.path("refreshToken").asText();
-        long expiresIn = reply.path("accessExpiresIn").asLong();
-        if (userId.isEmpty() || role.isEmpty() || accessToken.isEmpty() || refreshToken.isEmpty() || expiresIn <= 0) {
+        if (userId.isEmpty()) {
             throw new IOException("Incomplete login reply from the Auth server");
         }
+        var tokens = tokens(reply);
+        String role = tokens.role();
 
-        String id = sessions.create(userId, role, accessToken, Duration.ofSeconds(expiresIn), refreshToken);
+        String id = sessions.create(userId, role, tokens.accessToken(), tokens.accessLifetime(), tokens.refreshToken());
         ctx.header("Set-Cookie", COOKIE + "=" + id + COOKIE_ATTRIBUTES);
         Debug.log("employee-ui-server", "session CREATED for " + role + " " + userId + ", cookie "
                 + Debug.shorten(id) + " (only its hash is stored; tokens stay on the server)");
@@ -119,16 +112,56 @@ public class EmployeeUIServerApp {
         return true;
     }
 
-    private void logout(Context ctx) {
-        // TODO: also revoke the refresh token in the Auth server
-        sessions.revoke(ctx.cookie(COOKIE));
+    private void logout(Context ctx) throws InterruptedException {
+        endSession(ctx);
         Debug.log("employee-ui-server", "session REVOKED, cookie " + Debug.shorten(ctx.cookie(COOKIE)));
         clearCookie(ctx);
         ctx.status(204);
     }
 
+    /** Ends the session here, which is immediate, and then its refresh token in the Auth server. */
+    private void endSession(Context ctx) throws InterruptedException {
+        var session = sessions.revoke(ctx.cookie(COOKIE));
+        if (session.isPresent()) {
+            try {
+                auth.send("POST", "/logout", refreshBody(session.get().refreshToken()),
+                        "application/json", origin(ctx), null);
+            } catch (IOException e) {
+                // the token was only held here, and it expires on its own
+                System.err.println("Could not revoke a refresh token in the Auth server: " + e);
+            }
+        }
+    }
+
+    private Optional<SessionStore.Tokens> refresh(String refreshToken, String clientOrigin)
+            throws IOException, InterruptedException {
+        var response = auth.send("POST", "/refresh", refreshBody(refreshToken), "application/json", clientOrigin, null);
+        if (response.statusCode() == 401) {
+            return Optional.empty();
+        }
+        if (response.statusCode() != 200) {
+            throw new IOException("The Auth server answered " + response.statusCode() + " to a refresh");
+        }
+        return Optional.of(tokens(JSON.readTree(response.body())));
+    }
+
+    private static byte[] refreshBody(String refreshToken) throws IOException {
+        return JSON.writeValueAsBytes(Map.of("refreshToken", refreshToken));
+    }
+
+    private static SessionStore.Tokens tokens(JsonNode reply) throws IOException {
+        var tokens = new SessionStore.Tokens(reply.path("role").asText(), reply.path("accessToken").asText(),
+                Duration.ofSeconds(reply.path("accessExpiresIn").asLong()), reply.path("refreshToken").asText());
+        if (tokens.role().isEmpty() || tokens.accessToken().isEmpty() || tokens.refreshToken().isEmpty()
+                || !tokens.accessLifetime().isPositive()) {
+            throw new IOException("Incomplete reply from the Auth server");
+        }
+        return tokens;
+    }
+
     private void toCaseManager(Context ctx) throws IOException, InterruptedException {
-        var session = sessions.find(ctx.cookie(COOKIE));
+        String clientOrigin = origin(ctx);
+        var session = sessions.findWithFreshToken(ctx.cookie(COOKIE), token -> refresh(token, clientOrigin));
         Debug.log("employee-ui-server", "cookie " + Debug.shorten(ctx.cookie(COOKIE))
                 + (session.isEmpty() ? ": NO valid session" : ": valid session of " + session.get().role()));
         if (session.isEmpty()) {

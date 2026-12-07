@@ -1,4 +1,4 @@
--- Made-up test data. The user ids are those of the auth database seed
+-- Made-up test data. The user ids are those of the Auth server accounts
 -- (bob is a manager, charlie an examiner). Keys and MACs are placeholders.
 INSERT INTO cases (number, title, requester, wrapped_key, created_by) VALUES
     ('CBL-TEST-001', 'Example case: seized laptop', 'UNIC',

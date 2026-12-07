@@ -5,10 +5,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.DigestInputStream;
 import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.Map;
 import java.util.Set;
 
@@ -64,11 +68,12 @@ public class EmployeeCliApp {
             case "help" -> System.out.println("""
                     login            start a session
                     logout           end the session
+                    list-cases       list your active cases (managers: all of them)
                     read-case        show a case
                     upload-evidence  add a file to a case
                     create-case      open a new case (manager)
                     assign-case      give a user access to a case (manager)
-                    remove-case      remove a case (manager)
+                    remove-case      remove a user's access to a case (manager)
                     no-cert-test     show that the server refuses a client without certificate
                     health           check the connection to the server
                     help             show this list
@@ -80,16 +85,16 @@ public class EmployeeCliApp {
                 print(client().postJson("/auth/logout", ""));
                 role = null;
             }
+            case "list-cases" -> print(client().postJson("/cases/list", ""));
             case "read-case" -> postCaseId("/cases/read");
             case "upload-evidence" -> uploadEvidence();
             case "create-case" -> createCase();
             case "assign-case" -> assignCase();
-            case "remove-case" -> postCaseId("/cases/remove");
+            case "remove-case" -> removeCase();
             default -> System.out.println("Unknown command. Type 'help'.");
         }
     }
 
-    // TODO: challenge-response with the examiner key (POST /auth/challenge), once its messages are defined
     private void login() throws IOException, GeneralSecurityException, InterruptedException {
         var server = client();
         String username = ask("Username");
@@ -116,7 +121,8 @@ public class EmployeeCliApp {
         if (!Files.isRegularFile(file)) {
             throw new IOException("Not a file: " + file);
         }
-        print(client().postFile("/cases/evidence", Map.of("caseId", caseId), file));
+        var fields = Map.of("caseId", caseId, "sha256", sha256(file));
+        print(client().postFile("/cases/evidence", fields, file));
     }
 
     private void createCase() throws IOException, GeneralSecurityException, InterruptedException {
@@ -134,6 +140,20 @@ public class EmployeeCliApp {
                 "userId", ask("User id"),
                 "caseRole", ask("Case role (lead, examiner, reviewer)"));
         print(client().postJson("/cases/assign", json(fields)));
+    }
+
+    private void removeCase() throws IOException, GeneralSecurityException, InterruptedException {
+        var fields = Map.of("caseId", ask("Case id"), "userId", ask("User id"));
+        print(client().postJson("/cases/remove", json(fields)));
+    }
+
+    /** Sent with the evidence, so the Case Manager can check that it received the same bytes. */
+    private static String sha256(Path file) throws IOException, GeneralSecurityException {
+        var digest = MessageDigest.getInstance("SHA-256");
+        try (var in = new DigestInputStream(Files.newInputStream(file), digest)) {
+            in.transferTo(OutputStream.nullOutputStream());
+        }
+        return HexFormat.of().formatHex(digest.digest());
     }
 
     /** One client for the whole run, so the session cookie is kept between commands. */

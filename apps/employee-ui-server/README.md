@@ -8,9 +8,9 @@ The client only holds an opaque session cookie (`__Host-session`), never the tok
 | Request | Session | Forwarded to | Used by the [CLI](../employee-cli/README.md) command |
 |---|---|---|---|
 | `GET /health` | no | answered here | `health` |
-| `POST /auth/challenge` | no | Auth server, `POST /challenge` | none yet |
 | `POST /auth/login` | no | Auth server, `POST /login` | `login` |
-| `POST /auth/logout` | no | answered here | `logout` |
+| `POST /auth/logout` | no | answered here; also Auth server, `POST /logout` | `logout` |
+| `POST /cases/list` | yes | Case Manager, same path | `list-cases` |
 | `POST /cases/read` | yes | Case Manager, same path | `read-case` |
 | `POST /cases/evidence` | yes | Case Manager, same path | `upload-evidence` |
 | `POST /cases` | yes | Case Manager, same path | `create-case` (manager) |
@@ -18,7 +18,7 @@ The client only holds an opaque session cookie (`__Host-session`), never the tok
 | `POST /cases/remove` | yes | Case Manager, same path | `remove-case` (manager) |
 
 The server forwards any `POST` to `/cases` or under it, with its body. Query strings are dropped.
-Case ids go in the body, never in the URL, so they do not appear in access logs; see the [request bodies](../employee-cli/README.md#request-bodies). It answers `403` to an examiner on `/cases`, `/cases/assign` and `/cases/remove`. The Case Manager must check the role again.
+Case ids go in the body, never in the URL, so they do not appear in access logs; see the [request bodies](../employee-cli/README.md#request-bodies). It answers `403` to an examiner on `/cases`, `/cases/assign` and `/cases/remove`. The Case Manager checks the role again.
 
 ## Responses
 
@@ -29,14 +29,14 @@ Case ids go in the body, never in the URL, so they do not appear in access logs;
 | `400` | Invalid path under `/cases` |
 | `401` | Login failed, or no valid session |
 | `403` | An examiner called a manager-only path |
-| `429` | More than 10 challenge or login requests from one address in a minute |
-| `502` | An internal server is unreachable or sent an incomplete login reply |
+| `429` | More than 10 login requests from one address in a minute |
+| `502` | An internal server is unreachable or sent an incomplete reply |
 
-Other statuses from the Auth server challenge and from the Case Manager are passed on unchanged.
+Statuses from the Case Manager are passed on unchanged.
 
 ## Sessions
 
-Sessions expire after 15 minutes without requests, after 8 hours, or when the access token expires.
+Sessions expire after 15 minutes without requests or after 8 hours. When the access token is about to expire, the next request first renews it with the refresh token (`POST /refresh` in the Auth server); if that is refused, the session ends.
 They are kept in memory for now, so a restart logs everyone out.
 
 ## Settings
@@ -48,8 +48,7 @@ They are kept in memory for now, so a restart logs everyone out.
 
 ## Current limitations
 
-- The Auth server and the Case Manager do not implement the forwarded requests yet.
 - The rate limit counters are kept in memory, so a restart clears them.
 - The server does not serve a web page; employees use the CLI.
-- Logout does not revoke the refresh token in the Auth server.
+- A session that only expires does not revoke its refresh token, which then expires on its own.
 - Javalin's default request size limit (about 1 MB) restricts evidence uploads.

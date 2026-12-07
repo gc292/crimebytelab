@@ -5,11 +5,9 @@
     packages:
       employee: [wireguard-tools, openjdk-21-jre-headless]
       employee-ui-server: [openjdk-21-jre-headless, wireguard-tools, iptables-persistent]
-      auth-server: [nginx, openjdk-21-jre-headless]
-      case-manager-server: [nginx, openjdk-21-jre-headless]
+      auth-server: [openjdk-21-jre-headless]
+      case-manager-server: [openjdk-21-jre-headless]
       key-vault: [openjdk-21-jre-headless]
-      session-database: [postgresql-16]
-      auth-database: [postgresql-16]
       case-manager-database: [postgresql-16]
   tasks:
     - name: Update installed packages

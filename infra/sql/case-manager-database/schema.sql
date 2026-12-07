@@ -1,5 +1,5 @@
 -- Cases, assignments, evidence metadata, chain of custody and audit trail (database `cases`).
--- Users are accounts of the auth database, so `user_id` columns have no foreign key.
+-- Users are accounts of the Auth server, so `user_id` columns have no foreign key.
 -- Tables belong to postgres; the application only gets the grants below.
 -- Runs on every provision, so every statement must be repeatable.
 
@@ -40,10 +40,11 @@ CREATE TABLE IF NOT EXISTS evidence_items (
     size_bytes  BIGINT      NOT NULL CHECK (size_bytes >= 0),
     hash_algo   TEXT        NOT NULL DEFAULT 'SHA-256',
     hash        BYTEA       NOT NULL,                      -- plain hash, comparable with external ones
-    mac         BYTEA       NOT NULL,                      -- HMAC-SHA256, key in the Case Manager keystore
+    mac         BYTEA,                                     -- unused: AES-GCM authenticates the stored file
     acquired_by UUID        NOT NULL,
     acquired_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE evidence_items ALTER COLUMN mac DROP NOT NULL;
 CREATE INDEX IF NOT EXISTS evidence_items_case_id ON evidence_items (case_id);
 
 CREATE TABLE IF NOT EXISTS integrity_checks (
@@ -98,7 +99,7 @@ CREATE TABLE IF NOT EXISTS custody_events (
 );
 CREATE INDEX IF NOT EXISTS custody_events_evidence_id ON custody_events (evidence_id);
 
--- an administrator keeps this in sync with the auth database
+-- an administrator keeps this in sync with the Auth server
 CREATE TABLE IF NOT EXISTS revoked_certs (
     serial      TEXT        PRIMARY KEY,
     revoked_at  TIMESTAMPTZ NOT NULL DEFAULT now(),

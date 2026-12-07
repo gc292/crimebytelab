@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Runs the servers (Auth and Case Manager with mocks) and the Employee CLI on this machine, without VMs.
+# Runs the servers and the Employee CLI on this machine, without VMs.
 # With --debug, also shows certificates, sessions and cookies as they are used.
-# Needs `make pki` and `mvn clean package`. Server logs go to target/local/.
+# Needs `make pki`, `mvn clean package` and the PostgreSQL server programs (PGBIN names their folder).
+# Server logs, the database and the evidence files go to target/local/.
 set -euo pipefail
 cd -- "$(dirname -- "$0")/../.."
 root=$PWD
@@ -19,10 +20,13 @@ start() {
         TLS_DIR=$root/pki/vms/$1
         TLS_NAME=$1
         PORT=$2
-        MOCK=true
         # Auth finds its private key in its own TLS_DIR
         JWT_PUBLIC_KEY=$root/pki/vms/auth-server/jwt-public.pem
         AUTH_URL=https://localhost:9444
+        KEY_VAULT_URL=https://localhost:9446
+        DB_URL=jdbc:postgresql://127.0.0.1:$db_port/cases
+        DB_PASSWORD=unused-locally
+        EVIDENCE_DIR=$logs/evidence
         CASES_URL=https://localhost:9445
         exec java -jar "$root/apps/$1/target/$1-1.0-SNAPSHOT.jar"
     ) > "$logs/$1.log" 2>&1 &
@@ -36,8 +40,28 @@ start() {
     exit 1
 }
 
+# a private PostgreSQL for this test, on loopback and without passwords
+pgbin=${PGBIN:-$(dirname -- "$(command -v pg_ctl || ls /usr/lib/postgresql/*/bin/pg_ctl 2>/dev/null | tail -n 1)")}
+if [[ ! -x $pgbin/pg_ctl ]]; then
+    printf 'PostgreSQL not found: install it (sudo apt install postgresql) or set PGBIN\n' >&2
+    exit 1
+fi
+db_port=${DB_PORT:-5433}
+data=$logs/pgdata
+[[ -f $data/PG_VERSION ]] || "$pgbin/initdb" -D "$data" -U postgres -A trust > "$logs/initdb.log"
+"$pgbin/pg_ctl" -D "$data" -l "$logs/postgres.log" -w -o "-p $db_port -h 127.0.0.1 -k ''" start > /dev/null
+
 pids=()
-trap 'kill "${pids[@]}" 2>/dev/null || true' EXIT
+trap 'kill "${pids[@]}" 2>/dev/null || true; "$pgbin/pg_ctl" -D "$data" -m fast stop > /dev/null' EXIT
+
+sql() { "$pgbin/psql" -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "$db_port" -U postgres "$@"; }
+[[ $(sql -d postgres -tAc "SELECT 1 FROM pg_roles WHERE rolname = 'case_manager'") == 1 ]] \
+    || sql -d postgres -c 'CREATE ROLE case_manager LOGIN'
+[[ $(sql -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = 'cases'") == 1 ]] \
+    || sql -d postgres -c 'CREATE DATABASE cases'
+# no seed: its cases have placeholder keys, which the Key Vault cannot unwrap
+PGOPTIONS='-c client_min_messages=warning' sql -d cases -f infra/sql/case-manager-database/schema.sql
+
 start key-vault 9446
 start auth-server 9444
 start case-manager-server 9445
@@ -51,7 +75,7 @@ if [[ ${DEBUG:-} == true ]]; then
     done
 fi
 
-printf 'Mock users: bob (manager), charlie (examiner). Password: test\n'
+printf 'Users: bob (manager), charlie (examiner). Password: test\n'
 set -a
 . "$root/pki/vms/employee/keystore.env"
 TLS_DIR=$root/pki/vms/employee

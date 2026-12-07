@@ -20,10 +20,6 @@ machines:
       external: 10.10.10.11
       ui: 10.10.20.11
 
-  session-database:
-    interfaces:
-      ui: 10.10.20.12
-
   internal-firewall:
     interfaces:
       ui: 10.10.20.254
@@ -33,10 +29,6 @@ machines:
   auth-server:
     interfaces:
       auth: 10.10.40.11
-
-  auth-database:
-    interfaces:
-      auth: 10.10.40.21
 
   case-manager-server:
     interfaces:
