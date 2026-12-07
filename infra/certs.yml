@@ -25,3 +25,17 @@
         src: "{{ pki }}/infra-ca/cert.pem"
         dest: "{{ tls_dir }}/infra-ca.pem"
         mode: "0644"
+
+    - name: Copy the private key that signs access tokens (Auth server only)
+      ansible.builtin.copy:
+        src: "{{ pki }}/vms/auth-server/jwt-private.pem"
+        dest: "{{ tls_dir }}/jwt-private.pem"
+        mode: "0600"
+      when: inventory_hostname == 'auth-server'
+
+    - name: Copy the public key that verifies access tokens (Case Manager only)
+      ansible.builtin.copy:
+        src: "{{ pki }}/vms/auth-server/jwt-public.pem"
+        dest: "{{ tls_dir }}/jwt-public.pem"
+        mode: "0644"
+      when: inventory_hostname == 'case-manager-server'

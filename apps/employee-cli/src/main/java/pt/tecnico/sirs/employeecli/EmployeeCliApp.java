@@ -10,17 +10,22 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Interactive command line of the employee.
- * Every command is offered to every user: the Case Manager decides what each role may do.
+ * Manager commands are refused early for other roles. This is only a convenience: the servers
+ * check the role too, since a client can be changed or bypassed.
  */
 public class EmployeeCliApp {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
+    private static final Set<String> MANAGER_ONLY = Set.of("create-case", "assign-case", "remove-case");
+
     private ServerClient client;
+    private String role; // as told at login; null when not logged in
 
     public static void main(String[] args) throws IOException {
         new EmployeeCliApp().run();
@@ -50,6 +55,10 @@ public class EmployeeCliApp {
     }
 
     private void execute(String command) throws IOException, GeneralSecurityException, InterruptedException {
+        if (MANAGER_ONLY.contains(command) && role != null && !role.equals("manager")) {
+            System.out.println("Not allowed: only a manager can use " + command);
+            return;
+        }
         switch (command) {
             case "" -> { }
             case "help" -> System.out.println("""
@@ -60,12 +69,17 @@ public class EmployeeCliApp {
                     create-case      open a new case (manager)
                     assign-case      give a user access to a case (manager)
                     remove-case      remove a case (manager)
+                    no-cert-test     show that the server refuses a client without certificate
                     health           check the connection to the server
                     help             show this list
                     exit             leave the program""");
             case "health" -> print(client().get("/health"));
+            case "no-cert-test" -> client().tryWithoutCertificate();
             case "login" -> login();
-            case "logout" -> print(client().postJson("/auth/logout", ""));
+            case "logout" -> {
+                print(client().postJson("/auth/logout", ""));
+                role = null;
+            }
             case "read-case" -> postCaseId("/cases/read");
             case "upload-evidence" -> uploadEvidence();
             case "create-case" -> createCase();
@@ -90,7 +104,10 @@ public class EmployeeCliApp {
             }
             password = new String(typed);
         }
-        print(server.postJson("/auth/login", json(Map.of("username", username, "password", password))));
+        var response = server.postJson("/auth/login", json(Map.of("username", username, "password", password)));
+        // a failed login also ends the previous session
+        role = response.statusCode() == 200 ? JSON.readTree(response.body()).path("role").asText() : null;
+        print(response);
     }
 
     private void uploadEvidence() throws IOException, GeneralSecurityException, InterruptedException {
@@ -146,7 +163,10 @@ public class EmployeeCliApp {
         return JSON.writeValueAsString(fields);
     }
 
-    private static void print(HttpResponse<String> response) {
+    private void print(HttpResponse<String> response) {
+        if (response.statusCode() == 401) {
+            role = null;
+        }
         System.out.println(response.statusCode() + " " + response.body());
     }
 }

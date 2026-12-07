@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
+import java.security.cert.X509Certificate;
 import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
@@ -26,10 +27,14 @@ import javax.net.ssl.TrustManagerFactory;
  */
 final class ServerClient {
 
+    private static final boolean DEBUG = "true".equals(System.getenv("DEBUG"));
+
     private final HttpClient http;
     private final URI server;
+    private final TrustManagerFactory trust;
 
-    private ServerClient(HttpClient http, URI server) {
+    private ServerClient(HttpClient http, URI server, TrustManagerFactory trust) {
+        this.trust = trust;
         this.http = http;
         this.server = server;
     }
@@ -39,8 +44,13 @@ final class ServerClient {
         Path dir = Path.of(env.getOrDefault("TLS_DIR", System.getProperty("user.home") + "/tls"));
         char[] password = password(env.get("KEYSTORE_PASSWORD"));
 
+        var keyStore = load(dir.resolve("keystore.p12"), password);
+        if (DEBUG) {
+            var own = (X509Certificate) keyStore.getCertificate(keyStore.aliases().nextElement());
+            trace("my certificate, offered to the server: " + own.getSubjectX500Principal().getName());
+        }
         var keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
-        keys.init(load(dir.resolve("keystore.p12"), password), password);
+        keys.init(keyStore, password);
         var trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
         trust.init(load(dir.resolve("truststore.p12"), password));
 
@@ -53,12 +63,12 @@ final class ServerClient {
                 .connectTimeout(Duration.ofSeconds(5))
                 .build();
         return new ServerClient(http,
-                URI.create(env.getOrDefault("SERVER_URL", "https://ui.crimebytelab.test")));
+                URI.create(env.getOrDefault("SERVER_URL", "https://ui.crimebytelab.test")), trust);
     }
 
     HttpResponse<String> get(String path) throws IOException, InterruptedException {
         var request = HttpRequest.newBuilder(server.resolve(path)).timeout(Duration.ofSeconds(10));
-        return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        return send(request.build());
     }
 
     HttpResponse<String> postJson(String path, String json) throws IOException, InterruptedException {
@@ -91,7 +101,49 @@ final class ServerClient {
                 .timeout(Duration.ofSeconds(10))
                 .header("Content-Type", contentType)
                 .POST(body);
-        return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        return send(request.build());
+    }
+
+    /** Connects without a client certificate. The server must refuse. */
+    void tryWithoutCertificate() throws IOException, GeneralSecurityException, InterruptedException {
+        var context = SSLContext.getInstance("TLS");
+        context.init(null, trust.getTrustManagers(), null);
+        try (var anonymous = HttpClient.newBuilder().sslContext(context).build()) {
+            var request = HttpRequest.newBuilder(server.resolve("/health")).timeout(Duration.ofSeconds(10));
+            var response = anonymous.send(request.build(), HttpResponse.BodyHandlers.ofString());
+            System.out.println("NOT refused: " + response.statusCode());
+        } catch (IOException e) {
+            System.out.println("Refused, as expected: " + e.getMessage());
+        }
+    }
+
+    private HttpResponse<String> send(HttpRequest request) throws IOException, InterruptedException {
+        // read before sending: the answer may replace the cookie
+        String cookie = DEBUG ? storedCookie() : null;
+        var response = http.send(request, HttpResponse.BodyHandlers.ofString());
+        if (DEBUG) {
+            var certificate = (X509Certificate) response.sslSession().orElseThrow().getPeerCertificates()[0];
+            trace(request.method() + " " + request.uri().getPath());
+            trace("server certificate verified: " + certificate.getSubjectX500Principal().getName());
+            trace("cookie sent: " + cookie);
+            response.headers().firstValue("Set-Cookie")
+                    .ifPresent(value -> trace("cookie received: " + shorten(value)));
+        }
+        return response;
+    }
+
+    private String storedCookie() {
+        var cookies = ((CookieManager) http.cookieHandler().orElseThrow()).getCookieStore().getCookies();
+        return cookies.isEmpty() ? "(none)" : shorten(cookies.get(0).toString());
+    }
+
+    /** Cuts the cookie value, keeping its name and attributes. */
+    private static String shorten(String cookie) {
+        return cookie.replaceAll("(=[^;]{8})[^;]+", "$1...");
+    }
+
+    private static void trace(String message) {
+        System.out.println("[DEBUG employee-cli] " + message);
     }
 
     private static char[] password(String fromEnvironment) throws IOException {

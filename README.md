@@ -79,7 +79,7 @@ Run these on the host, from the repository root, in this order.
    make deps
    ```
 
-3. Create the CAs (Infra CA and Examiner CA) and one certificate per VM in `pki/`, which Git ignores. This step stays on the host and distributes nothing:
+3. Create the CAs (Infra CA and Examiner CA) and one certificate per VM in `pki/`, which Git ignores. It also creates the key pair of the access tokens, `jwt-private.pem` and `jwt-public.pem`, in `pki/vms/auth-server/`. This step stays on the host and distributes nothing:
 
    ```sh
    make pki
@@ -91,7 +91,7 @@ Run these on the host, from the repository root, in this order.
    make employee-certs
    ```
 
-   Then copy to every VM except the Employee its own key, certificate and Java stores from `pki/vms/`, into `/etc/crimebytelab/tls/`:
+   Then copy to every VM except the Employee its own key, certificate and Java stores from `pki/vms/`, into `/etc/crimebytelab/tls/`. The Auth server also receives `jwt-private.pem`, and the Case Manager only `jwt-public.pem`:
 
    ```sh
    make distribute-certs
@@ -159,7 +159,7 @@ If the server does not answer, read its log with `vagrant ssh employee-ui-server
 
 ## Employee CLI
 
-The commands are `login`, `logout`, `read-case` and `upload-evidence`, plus `create-case`, `assign-case` and `remove-case` for managers (the Case Manager enforces this, not the CLI), and `help`, `health` and `exit`. The Auth server and the Case Manager do not implement them yet. Run `make deps VM=employee` first, so the Employee has Java 21.
+The commands are `login`, `logout`, `read-case` and `upload-evidence`, plus `create-case`, `assign-case` and `remove-case` for managers (checked by the CLI, the UI server and the Case Manager), and `help`, `health` and `exit`. The Auth server and the Case Manager do not implement them yet. Run `make deps VM=employee` first, so the Employee has Java 21.
 
 Build on the host and copy the program to the Employee. The `appassembler` plug-in writes the `employee-cli` script (and `employee-cli.bat` for Windows):
 
@@ -182,6 +182,22 @@ sh employee-cli/bin/employee-cli
 ```
 
 `health` should answer `200`, which shows that mTLS worked.
+
+## Local test without VMs
+
+Runs the Employee CLI and the three servers on the host, with mock answers from the Auth server and the Case Manager (`MOCK=true`, never to be set in a deployment). It uses mutual TLS, but not WireGuard, nginx or the firewalls.
+
+```sh
+make pki
+mvn clean package
+infra/scripts/run-local.sh
+```
+
+For a demonstration, `infra/scripts/run-local.sh --debug` also shows the certificates each side verifies and the sessions and cookies as they are created and revoked. The command `no-cert-test` shows a client without certificate being refused.
+
+The access tokens are real JWTs, signed by the Auth server and verified by the Case Manager with the key pair that `make pki` creates in `pki/vms/auth-server/`. To see a session expire quickly, set their lifetime in seconds: `TOKEN_TTL=30 infra/scripts/run-local.sh --debug`.
+
+Log in as `bob` (manager) or `charlie` (examiner), password `test`.
 
 ## Demonstration
 

@@ -83,13 +83,12 @@ The UI attaches the token when calling Auth and Case Manager.
 | Evidence is a separate table. **One evidence item belongs to one case.** | Decided |
 | Every check of an evidence item is a row in `integrity_checks`. | Decided |
 | Chain of custody: every handover is a row in `custody_events`; a transfer points at its signed action. | Decided |
-| Roles: `admin`, `manager`, `examiner` (the team's role set). | Decided |
+| Roles: `manager` and `examiner`. There is no administrator role in the application. | Decided |
 | Evidence integrity: plain SHA-256 (comparable with hashes given by outside parties) plus HMAC-SHA256 (detects tampering; key in the Case Manager keystore). Based on `FileMAC`. | Proposed |
 | Signed actions (result validation, report release, evidence transfer, case assignment) are signed with the **examiner's own key** on their workstation (based on `FileSignature`, SHA256withRSA). The signed statement includes the case, item, hash, time and a nonce. | Decided |
 | Case Manager verifies a signature against the certificate sent with it: chain to the Examiner CA, validity dates, key usage, not in `revoked_certs`, and `CN` equals the authenticated user. This needs no link from Case Manager to Auth. | Proposed |
 | Revocation is an admin-maintained table, no internet access needed. A revoked certificate does not invalidate earlier signatures. | Proposed |
 | Per-case encryption key (from the report): a data key per case, wrapped by a key-encryption key in the Case Manager keystore, stored wrapped in `cases`. Rotation means re-wrapping. | Proposed |
-| Administrators manage accounts but must not read evidence (separation of duties, from the report). | Decided (report) |
 
 Limitation to state in the report: a key file can be copied, so non-repudiation rests on the passphrase and policy, not on hardware.
 A hardware token holding the key is the upgrade.
@@ -129,7 +128,7 @@ Tested on a local PostgreSQL 17 (the VMs run 16): schemas and seeds applied twic
 1. Custom cryptographic protocol (D4): not defined. Candidates are the login challenge-response or the evidence transfer.
 2. How the UI server tells Case Manager the real user and client origin, and how `internal` and `external` are defined (address ranges). Parked.
 3. The password reaches the UI server in plaintext. Accepted for now?
-4. Permissions per role (what `admin`, `manager` and `examiner` may do) are not defined yet. Administrators must not read evidence.
+4. Permissions per role (what `manager` and `examiner` may do) are only partly defined: creating, assigning and removing cases is for managers.
 5. Evidence Manager and the forensic network: skipped for now. `evidence_items.ref` and `reports.content_ref` point at it.
 6. Do UNIC, PGJ and TJN need certificates from a third CA? The report lists them as certificate holders.
 7. A script to issue examiner certificates (`issue-examiner.sh`) is not written.

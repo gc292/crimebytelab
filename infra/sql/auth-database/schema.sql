@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS users (
     display_name    TEXT        NOT NULL,
     -- bcrypt, cost 12 or higher; '!' is a placeholder nobody can log in with
     password_hash   TEXT        NOT NULL CHECK (password_hash = '!' OR password_hash LIKE '$2%'),
-    role            TEXT        NOT NULL CHECK (role IN ('admin', 'manager', 'examiner')),
+    role            TEXT        NOT NULL CHECK (role IN ('manager', 'examiner')),
     failed_attempts INTEGER     NOT NULL DEFAULT 0,
     locked_until    TIMESTAMPTZ,              -- exponential backoff, not a hard lock
     disabled_at     TIMESTAMPTZ,              -- accounts are disabled, never deleted

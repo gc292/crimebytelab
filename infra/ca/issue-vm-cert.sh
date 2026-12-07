@@ -3,6 +3,7 @@
 # Issues the certificate of one VM, signed by the Infra CA, and packs the Java stores.
 # Does nothing if the VM already has a certificate for the same addresses.
 # Output: pki/vms/<vm-name>/{key.pem,cert.pem,keystore.p12,truststore.p12,keystore.env}
+# For auth-server it also creates jwt-private.pem and jwt-public.pem, the keys of the access tokens.
 # Needs OpenSSL 1.1.1 or newer and keytool (JDK).
 set -eu
 
@@ -13,6 +14,18 @@ ca="$here/infra-ca"
 dir="$here/vms/$name"
 
 [ -f "$ca/cert.pem" ] || { echo "run ca-init.sh first" >&2; exit 1; }
+
+# Separate from the TLS key, and created only once. Before the certificate check below,
+# so that it also happens for a VM that already has its certificate.
+if [ "$name" = auth-server ] && [ ! -s "$dir/jwt-public.pem" ]; then
+    (
+        umask 077
+        mkdir -p "$dir"
+        openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$dir/jwt-private.pem" 2>/dev/null
+        openssl pkey -in "$dir/jwt-private.pem" -pubout -out "$dir/jwt-public.pem"
+    )
+    echo "issued token signing key of $name"
+fi
 
 # the certificate is valid for the VM name, loopback and every address of the VM
 san="DNS:$name,DNS:localhost,IP:127.0.0.1"

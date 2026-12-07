@@ -1,5 +1,7 @@
 package pt.tecnico.sirs.employeeuiserver;
 
+import pt.tecnico.sirs.common.Debug;
+
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -36,6 +38,13 @@ final class Backend {
         if (accessToken != null) {
             request.header("Authorization", "Bearer " + accessToken);
         }
-        return http.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
+        var response = http.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
+        if (Debug.ON && response.sslSession().isPresent()) {
+            Debug.log("employee-ui-server", "forwarded to " + baseUrl + pathAndQuery
+                    + " (access token " + Debug.shorten(accessToken) + ")");
+            Debug.log("employee-ui-server", "its certificate verified: "
+                    + Debug.describe(response.sslSession().get().getPeerCertificates()[0]));
+        }
+        return response;
     }
 }

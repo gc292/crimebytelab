@@ -18,7 +18,7 @@ The client only holds an opaque session cookie (`__Host-session`), never the tok
 | `POST /cases/remove` | yes | Case Manager, same path | `remove-case` (manager) |
 
 The server forwards any `POST` to `/cases` or under it, with its body. Query strings are dropped.
-Case ids go in the body, never in the URL, so they do not appear in access logs; see the [request bodies](../employee-cli/README.md#request-bodies). It does not check roles: the Case Manager must do that.
+Case ids go in the body, never in the URL, so they do not appear in access logs; see the [request bodies](../employee-cli/README.md#request-bodies). It answers `403` to an examiner on `/cases`, `/cases/assign` and `/cases/remove`. The Case Manager must check the role again.
 
 ## Responses
 
@@ -28,6 +28,7 @@ Case ids go in the body, never in the URL, so they do not appear in access logs;
 | `204` on logout | The session is removed and the cookie cleared |
 | `400` | Invalid path under `/cases` |
 | `401` | Login failed, or no valid session |
+| `403` | An examiner called a manager-only path |
 | `429` | More than 10 challenge or login requests from one address in a minute |
 | `502` | An internal server is unreachable or sent an incomplete login reply |
 

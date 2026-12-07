@@ -3,6 +3,7 @@ package pt.tecnico.sirs.employeeuiserver;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.javalin.Javalin;
 import io.javalin.http.Context;
+import pt.tecnico.sirs.common.Debug;
 import pt.tecnico.sirs.common.Tls;
 
 import java.io.IOException;
@@ -11,6 +12,7 @@ import java.net.http.HttpResponse;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Entry point of the employees. Login requests go to the Auth server; the requests of a
@@ -27,6 +29,7 @@ public class EmployeeUIServerApp {
     private static final String COOKIE = "__Host-session";
     private static final String COOKIE_ATTRIBUTES = "; Path=/; Secure; HttpOnly; SameSite=Strict";
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final Set<String> MANAGER_ONLY = Set.of("/cases", "/cases/assign", "/cases/remove");
 
     private final SessionStore sessions = new SessionStore();
     // challenge and login share the budget of each client address
@@ -102,6 +105,8 @@ public class EmployeeUIServerApp {
 
         String id = sessions.create(userId, role, accessToken, Duration.ofSeconds(expiresIn), refreshToken);
         ctx.header("Set-Cookie", COOKIE + "=" + id + COOKIE_ATTRIBUTES);
+        Debug.log("employee-ui-server", "session CREATED for " + role + " " + userId + ", cookie "
+                + Debug.shorten(id) + " (only its hash is stored; tokens stay on the server)");
         ctx.json(Map.of("userId", userId, "role", role));
     }
 
@@ -117,12 +122,15 @@ public class EmployeeUIServerApp {
     private void logout(Context ctx) {
         // TODO: also revoke the refresh token in the Auth server
         sessions.revoke(ctx.cookie(COOKIE));
+        Debug.log("employee-ui-server", "session REVOKED, cookie " + Debug.shorten(ctx.cookie(COOKIE)));
         clearCookie(ctx);
         ctx.status(204);
     }
 
     private void toCaseManager(Context ctx) throws IOException, InterruptedException {
         var session = sessions.find(ctx.cookie(COOKIE));
+        Debug.log("employee-ui-server", "cookie " + Debug.shorten(ctx.cookie(COOKIE))
+                + (session.isEmpty() ? ": NO valid session" : ": valid session of " + session.get().role()));
         if (session.isEmpty()) {
             clearCookie(ctx);
             ctx.status(401).json(Map.of("error", "not logged in"));
@@ -132,6 +140,12 @@ public class EmployeeUIServerApp {
         String path = ctx.req().getRequestURI();
         if (!path.matches("/cases(/[A-Za-z0-9_-]+)*/?")) {
             ctx.status(400).json(Map.of("error", "invalid path"));
+            return;
+        }
+        // refused here to fail fast; the Case Manager checks the role again, from the signed token
+        if (MANAGER_ONLY.contains(path.replaceAll("/$", "")) && !session.get().role().equals("manager")) {
+            Debug.log("employee-ui-server", "REFUSED: " + path + " is for managers only");
+            ctx.status(403).json(Map.of("error", "managers only"));
             return;
         }
         // the query string is deliberately not forwarded

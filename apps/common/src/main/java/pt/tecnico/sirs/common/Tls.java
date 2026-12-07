@@ -1,6 +1,9 @@
 package pt.tecnico.sirs.common;
 
 import io.javalin.config.JavalinConfig;
+import org.eclipse.jetty.io.ssl.SslHandshakeListener;
+import org.eclipse.jetty.server.HttpConnectionFactory;
+import org.eclipse.jetty.server.SecureRequestCustomizer;
 import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
 
@@ -9,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
+import java.security.cert.X509Certificate;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
@@ -46,8 +50,42 @@ public final class Tls {
             var connector = new ServerConnector(server, ssl);
             connector.setHost(env.getOrDefault("BIND", "127.0.0.1"));
             connector.setPort(Integer.parseInt(env.getOrDefault("PORT", "8443")));
+            if (Debug.ON) {
+                traceHandshakes(connector);
+            }
             server.addConnector(connector);
         });
+        if (Debug.ON) {
+            traceRequests(config);
+        }
+    }
+
+    /** Lets requests see the client certificate, and reports refused handshakes. */
+    private static void traceHandshakes(ServerConnector connector) {
+        var http = connector.getConnectionFactory(HttpConnectionFactory.class).getHttpConfiguration();
+        http.addCustomizer(new SecureRequestCustomizer(false));
+        connector.addBean(new SslHandshakeListener() {
+            @Override
+            public void handshakeFailed(Event event, Throwable failure) {
+                Debug.log(name(), "TLS handshake REFUSED: " + failure.getMessage());
+            }
+        });
+    }
+
+    private static void traceRequests(JavalinConfig config) {
+        config.routes.before(ctx -> {
+            Debug.log(name(), "---- " + ctx.method() + " " + ctx.path());
+            var chain = (X509Certificate[]) ctx.req().getAttribute("jakarta.servlet.request.X509Certificate");
+            if (chain != null) {
+                Debug.log(name(), "client certificate verified: " + Debug.describe(chain[0]));
+            }
+        });
+        config.routes.after(ctx -> Debug.log(name(), "answered " + ctx.statusCode()));
+    }
+
+    /** The VM name, which is also the name of the folder with its certificate. */
+    private static String name() {
+        return System.getenv().getOrDefault("TLS_NAME", "server");
     }
 
     /** For outgoing connections: presents this VM's certificate and trusts only the Infra CA. */

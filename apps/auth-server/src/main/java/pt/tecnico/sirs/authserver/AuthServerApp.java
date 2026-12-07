@@ -11,6 +11,10 @@ public class AuthServerApp {
         Javalin.create(config -> {
             Tls.listen(config);
             config.routes.get("/health", ctx -> ctx.json(Map.of("service", "auth-server", "status", "ok")));
+            if ("true".equals(System.getenv("MOCK"))) {
+                System.err.println("WARNING: mock endpoints enabled, for local testing only");
+                MockLogin.register(config);
+            }
         }).start();
     }
 }

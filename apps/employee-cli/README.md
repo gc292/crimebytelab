@@ -14,11 +14,12 @@ See the [project README](../../README.md#employee-cli) for how to build, install
 | `create-case` (manager) | case number, title, requester | `POST /cases` |
 | `assign-case` (manager) | case id, user id, case role | `POST /cases/assign` |
 | `remove-case` (manager) | case id | `POST /cases/remove` |
+| `no-cert-test` | | `GET /health` without a client certificate, which must be refused |
 | `health` | | `GET /health` |
 | `help` | | none |
 | `exit` | | none |
 
-The CLI offers every command to every user. The Case Manager must enforce what each role may do.
+There are two roles, `manager` and `examiner`. Manager commands are refused for an examiner by the CLI and by the UI server, to fail fast. The Case Manager must still enforce this from the signed token, because the CLI can be changed or bypassed.
 
 ## Request bodies
 
