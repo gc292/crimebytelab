@@ -39,3 +39,10 @@
         dest: "{{ tls_dir }}/jwt-public.pem"
         mode: "0644"
       when: inventory_hostname == 'case-manager-server'
+
+    - name: Copy the key-encryption key (Key Vault only)
+      ansible.builtin.copy:
+        src: "{{ pki }}/vms/key-vault/kek.bin"
+        dest: "{{ tls_dir }}/kek.bin"
+        mode: "0600"
+      when: inventory_hostname == 'key-vault'

@@ -4,6 +4,7 @@
 # Does nothing if the VM already has a certificate for the same addresses.
 # Output: pki/vms/<vm-name>/{key.pem,cert.pem,keystore.p12,truststore.p12,keystore.env}
 # For auth-server it also creates jwt-private.pem and jwt-public.pem, the keys of the access tokens.
+# For key-vault it also creates kek.bin, the AES-256 key that wraps data keys.
 # Needs OpenSSL 1.1.1 or newer and keytool (JDK).
 set -eu
 
@@ -25,6 +26,17 @@ if [ "$name" = auth-server ] && [ ! -s "$dir/jwt-public.pem" ]; then
         openssl pkey -in "$dir/jwt-private.pem" -pubout -out "$dir/jwt-public.pem"
     )
     echo "issued token signing key of $name"
+fi
+
+# key-encryption key of the Key Vault, also created only once: replacing it would make
+# every data key wrapped so far unreadable
+if [ "$name" = key-vault ] && [ ! -s "$dir/kek.bin" ]; then
+    (
+        umask 077
+        mkdir -p "$dir"
+        openssl rand -out "$dir/kek.bin" 32
+    )
+    echo "issued key-encryption key of $name"
 fi
 
 # the certificate is valid for the VM name, loopback and every address of the VM

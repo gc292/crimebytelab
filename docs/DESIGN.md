@@ -16,7 +16,7 @@ Threats named in the scenario: outside attackers, an authorised user exceeding p
 
 ## 2. Machines and networks
 
-Vagrant defines eight VMs and four isolated networks in `infra/topology.yml` for KVM/libvirt and VirtualBox.
+Vagrant defines nine VMs and four isolated networks in `infra/topology.yml` for KVM/libvirt and VirtualBox.
 The Employee UI VM will terminate WireGuard on `external` at `10.10.10.11:51820/UDP`. The Java UI server requires mTLS on the tunnel interface at `10.10.90.1:443`. The Employee workstation is the only guest planned to run a desktop.
 The internal firewall connects `ui`, `auth` and `cases`. Each manager shares its segment with its own PostgreSQL server.
 
@@ -40,7 +40,7 @@ Routing and firewall rules are pending. See the intended policy in the [network 
 | Two CAs, each self-signed: the **Infra CA** (machines) and the **Examiner CA** (examiners). Separate trust anchors, and `extendedKeyUsage` set as a second check. | Decided |
 | **One certificate per VM**, valid as TLS server and client, with the machine name, loopback and all the machine's addresses as names. | Decided |
 | CA scripts run on the host (the Ansible control node). CA keys never reach a VM; each VM receives only its own files. | Decided |
-| Keys live in a PKCS12 keystore or files readable only by the service user, outside the database. No separate key-management server. | Proposed |
+| Keys live in a PKCS12 keystore or files readable only by the service user, outside the database. The key-encryption key is the exception: it is on the Key Vault VM. | Proposed |
 | UI server forwards the real client address in `X-Client-Origin`. Auth and Case Manager must accept that header only from the UI server, identified by certificate. | Decided |
 
 ## 5. Authentication
@@ -88,7 +88,7 @@ The UI attaches the token when calling Auth and Case Manager.
 | Signed actions (result validation, report release, evidence transfer, case assignment) are signed with the **examiner's own key** on their workstation (based on `FileSignature`, SHA256withRSA). The signed statement includes the case, item, hash, time and a nonce. | Decided |
 | Case Manager verifies a signature against the certificate sent with it: chain to the Examiner CA, validity dates, key usage, not in `revoked_certs`, and `CN` equals the authenticated user. This needs no link from Case Manager to Auth. | Proposed |
 | Revocation is an admin-maintained table, no internet access needed. A revoked certificate does not invalidate earlier signatures. | Proposed |
-| Per-case encryption key (from the report): a data key per case, wrapped by a key-encryption key in the Case Manager keystore, stored wrapped in `cases`. Rotation means re-wrapping. | Proposed |
+| Per-case encryption key (from the report): a data key per case, wrapped by a key-encryption key held by the Key Vault (a small Java service, `apps/key-vault`), stored wrapped in `cases`. Rotation means re-wrapping. | Proposed |
 
 Limitation to state in the report: a key file can be copied, so non-repudiation rests on the passphrase and policy, not on hardware.
 A hardware token holding the key is the upgrade.
@@ -117,7 +117,7 @@ Tested on a local PostgreSQL 17 (the VMs run 16): schemas and seeds applied twic
 |---|---|
 | Docker phase | The repo already builds the VMs with Vagrant. |
 | Case Manager polls Auth | Adds a link and a dependency; local verification of a signed token avoids both. |
-| Key-management server (Vault) | Another VM, firewall hole and bootstrap problem for little gain. Named in the report as the production upgrade. |
+| HashiCorp Vault | More than the prototype needs; a minimal Key Vault of our own does the wrapping. Named in the report as the production upgrade. |
 | Root CA with two intermediates | Needs the same anchors per verifier to keep the separation, so it gives little for a prototype. Named as the production layout. |
 | TOTP second factor | Replaced by challenge-response with the examiner certificate. |
 | Citizen Card for signatures | Activation and PIN logistics for all employees. |

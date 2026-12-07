@@ -11,14 +11,14 @@ This README explains how to install, run, and demonstrate the prototype.
 
 ## Repository layout
 
-- [apps/](apps/) contains the Employee UI, Auth Manager, Case Manager and shared Java code.
+- [apps/](apps/) contains the Employee UI, Auth Manager, Case Manager, Key Vault and shared Java code.
 - [infra/](infra/) contains the network topology, Ansible inventory and dependencies, certificate tools and database SQL.
 - [docs/](docs/) contains the design decisions and [network considerations](docs/NETWORK_CONSIDERATIONS.md).
 - Run Vagrant, Make and Maven from the repository root.
 
 ## Installation
 
-The lab defines eight Ubuntu VMs across four isolated networks, using KVM/libvirt or VirtualBox.
+The lab defines nine Ubuntu VMs across four isolated networks, using KVM/libvirt or VirtualBox.
 Vagrant creates the VMs and assigns their network interfaces and static IPs.
 Run commands from the project root.
 
@@ -29,7 +29,7 @@ Run commands from the project root.
 - OpenSSL 1.1.1 or newer
 - Python 3 with PyYAML (used by `make pki`)
 - Vagrant, Ansible and Make
-- 5 GiB of guest RAM (1.5 GiB for Employee, 512 MiB for each server), plus hypervisor overhead
+- 5.5 GiB of guest RAM (1.5 GiB for Employee, 512 MiB for each server), plus hypervisor overhead
 
 On Ubuntu, Vagrant is installed from [HashiCorp's repository](https://developer.hashicorp.com/vagrant/install):
 
@@ -53,6 +53,7 @@ sudo apt update && sudo apt install vagrant ansible
 | `auth-database` | auth `10.10.40.21` |
 | `case-manager-server` | cases `10.10.50.12` |
 | `case-manager-database` | cases `10.10.50.22` |
+| `key-vault` | cases `10.10.50.32` |
 
 All four application networks use /24. The Employee UI VM will terminate the VPN and run the Java server over the tunnel. The Employee workstation is the only VM planned to run a graphical desktop.
 See the [network considerations](docs/NETWORK_CONSIDERATIONS.md) and [deployment notes](infra/README.md).
@@ -79,7 +80,7 @@ Run these on the host, from the repository root, in this order.
    make deps
    ```
 
-3. Create the CAs (Infra CA and Examiner CA) and one certificate per VM in `pki/`, which Git ignores. It also creates the key pair of the access tokens, `jwt-private.pem` and `jwt-public.pem`, in `pki/vms/auth-server/`. This step stays on the host and distributes nothing:
+3. Create the CAs (Infra CA and Examiner CA) and one certificate per VM in `pki/`, which Git ignores. It also creates the key pair of the access tokens, `jwt-private.pem` and `jwt-public.pem`, in `pki/vms/auth-server/`, and the key-encryption key `kek.bin` in `pki/vms/key-vault/`. This step stays on the host and distributes nothing:
 
    ```sh
    make pki
@@ -91,7 +92,7 @@ Run these on the host, from the repository root, in this order.
    make employee-certs
    ```
 
-   Then copy to every VM except the Employee its own key, certificate and Java stores from `pki/vms/`, into `/etc/crimebytelab/tls/`. The Auth server also receives `jwt-private.pem`, and the Case Manager only `jwt-public.pem`:
+   Then copy to every VM except the Employee its own key, certificate and Java stores from `pki/vms/`, into `/etc/crimebytelab/tls/`. The Auth server also receives `jwt-private.pem`, the Case Manager only `jwt-public.pem`, and the Key Vault `kek.bin`:
 
    ```sh
    make distribute-certs
@@ -198,6 +199,10 @@ For a demonstration, `infra/scripts/run-local.sh --debug` also shows the certifi
 The access tokens are real JWTs, signed by the Auth server and verified by the Case Manager with the key pair that `make pki` creates in `pki/vms/auth-server/`. To see a session expire quickly, set their lifetime in seconds: `TOKEN_TTL=30 infra/scripts/run-local.sh --debug`.
 
 Log in as `bob` (manager) or `charlie` (examiner), password `test`.
+
+## Key Vault
+
+The [Key Vault](apps/key-vault/README.md) encrypts the data keys of the cases. See its README for the requests.
 
 ## Demonstration
 

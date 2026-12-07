@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the three servers (with mocks) and the Employee CLI on this machine, without VMs.
+# Runs the servers (Auth and Case Manager with mocks) and the Employee CLI on this machine, without VMs.
 # With --debug, also shows certificates, sessions and cookies as they are used.
 # Needs `make pki` and `mvn clean package`. Server logs go to target/local/.
 set -euo pipefail
@@ -38,6 +38,7 @@ start() {
 
 pids=()
 trap 'kill "${pids[@]}" 2>/dev/null || true' EXIT
+start key-vault 9446
 start auth-server 9444
 start case-manager-server 9445
 start employee-ui-server 9443

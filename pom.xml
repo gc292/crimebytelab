@@ -16,6 +16,7 @@
         <module>apps/employee-ui-server</module>
         <module>apps/auth-server</module>
         <module>apps/case-manager-server</module>
+        <module>apps/key-vault</module>
     </modules>
 
     <properties>

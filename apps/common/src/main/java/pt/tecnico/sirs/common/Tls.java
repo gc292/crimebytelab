@@ -50,6 +50,9 @@ public final class Tls {
             var connector = new ServerConnector(server, ssl);
             connector.setHost(env.getOrDefault("BIND", "127.0.0.1"));
             connector.setPort(Integer.parseInt(env.getOrDefault("PORT", "8443")));
+            // lets requests see the client certificate
+            connector.getConnectionFactory(HttpConnectionFactory.class).getHttpConfiguration()
+                    .addCustomizer(new SecureRequestCustomizer(false));
             if (Debug.ON) {
                 traceHandshakes(connector);
             }
@@ -60,10 +63,8 @@ public final class Tls {
         }
     }
 
-    /** Lets requests see the client certificate, and reports refused handshakes. */
+    /** Reports refused handshakes. */
     private static void traceHandshakes(ServerConnector connector) {
-        var http = connector.getConnectionFactory(HttpConnectionFactory.class).getHttpConfiguration();
-        http.addCustomizer(new SecureRequestCustomizer(false));
         connector.addBean(new SslHandshakeListener() {
             @Override
             public void handshakeFailed(Event event, Throwable failure) {

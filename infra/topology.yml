@@ -42,6 +42,10 @@ machines:
     interfaces:
       cases: 10.10.50.12
 
+  key-vault:
+    interfaces:
+      cases: 10.10.50.32
+
   case-manager-database:
     interfaces:
       cases: 10.10.50.22
