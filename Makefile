@@ -1,5 +1,5 @@
-.PHONY: deps firewall verify databases servers
-# Packages. Opens the firewall first, so run `make firewall` afterwards.
+.PHONY: deps databases servers
+# Packages and dependencies.
 deps:
 	@set -eu; \
 	mkdir -p .vagrant; \
@@ -38,24 +38,6 @@ distribute-certs:
 	@mkdir -p .vagrant
 	@vagrant ssh-config > .vagrant/ansible-ssh-certs
 	ansible-playbook -i infra/inventory.ini --ssh-common-args="-F .vagrant/ansible-ssh-certs" infra/certs.yml
-
-# Default-deny firewall and routes, from the flows in infra/topology.yml.
-firewall:
-	@set -eu; \
-	mkdir -p .vagrant; \
-	ssh_config=$$(mktemp .vagrant/ansible-ssh.XXXXXX); \
-	trap 'rm -f "$$ssh_config"' EXIT; \
-	vagrant ssh-config $(if $(VM),"$(VM)") > "$$ssh_config"; \
-	ansible-playbook -i infra/inventory.ini --ssh-common-args="-F $$ssh_config" $(if $(VM),--limit "$(VM)") infra/firewall.yml
-
-# Checks that allowed flows are not blocked and everything else is. All VMs must be up.
-verify:
-	@set -eu; \
-	mkdir -p .vagrant; \
-	ssh_config=$$(mktemp .vagrant/ansible-ssh.XXXXXX); \
-	trap 'rm -f "$$ssh_config"' EXIT; \
-	vagrant ssh-config $(if $(VM),"$(VM)") > "$$ssh_config"; \
-	ansible-playbook -i infra/inventory.ini --ssh-common-args="-F $$ssh_config" $(if $(VM),--limit "$(VM)") infra/verify.yml
 
 # Databases, roles, tables, triggers, grants and TLS. Needs `make pki` and `make deps` first.
 databases:

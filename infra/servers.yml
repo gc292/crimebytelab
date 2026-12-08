@@ -12,30 +12,31 @@
 # certificate signed by the Infra CA that names the database's address.
 #
 # Only the Case Manager has a database (the Auth server and the UI server keep their data in memory).
-# Where a server listens comes from the flows in topology.yml: a machine that the UI server calls on
-# port 8443, or the Key Vault, binds its own address in the network of that flow; the others stay on
-# loopback. The firewall and this playbook therefore cannot disagree.
+# Service addresses come from the VM interfaces in topology.yml.
 - name: Prepare the Java machines
   hosts: employee-ui-server, auth-server, case-manager-server, key-vault
   become: true
   vars_files:
     - topology.yml
+    - database-config.yml
   vars:
     pki_dir: "{{ playbook_dir }}/../pki"
     etc: /etc/crimebytelab
     uses_db: "{{ inventory_hostname == 'case-manager-server' }}"
     db_machine: "{{ machines['case-manager-database'] }}"
-    db_flow: "{{ flows | selectattr('from', 'equalto', 'case-manager-server') | selectattr('port', 'equalto', 5432) | first }}"
-    db_host: "{{ db_machine.interfaces[db_flow.to_net] }}"
-    inbound: "{{ flows | selectattr('to', 'equalto', inventory_hostname) | selectattr('port', 'equalto', 8443) | list }}"
-    bind: "{{ machines[inventory_hostname].interfaces[inbound[0].to_net] if inbound | length > 0 else '127.0.0.1' }}"
+    db_host: "{{ db_machine.interfaces['cases'] }}"
+    service_networks:
+      auth-server: auth
+      case-manager-server: cases
+      key-vault: cases
+    bind: "{{ machines[inventory_hostname].interfaces[service_networks[inventory_hostname]] if inventory_hostname in service_networks else '127.0.0.1' }}"
     evidence_dir: /var/lib/crimebytelab/evidence
 
   tasks:
     - name: Check that the host has the database password
       when: uses_db
       ansible.builtin.stat:
-        path: "{{ pki_dir }}/secrets/{{ db_machine.database.role }}.password"
+        path: "{{ pki_dir }}/secrets/{{ case_database.role }}.password"
       delegate_to: localhost
       become: false
       register: password_file
@@ -118,21 +119,21 @@
         base_env:
           - "# Managed by Ansible (infra/servers.yml)"
           - "BIND={{ bind }}"
-          - "PORT=8443"
+          - "PORT=443"
           - "TLS_DIR={{ etc }}/tls"
         auth_env: >-
           {{ ['AUTH_STATE_FILE=/var/lib/crimebytelab/auth-state.json'] if inventory_hostname == 'auth-server' else [] }}
         case_manager_env: >-
-          {{ ['DB_URL=jdbc:postgresql://' ~ db_host ~ ':5432/' ~ db_machine.database.name ~ '?sslmode=verify-full&sslrootcert=' ~ etc ~ '/tls/infra-ca.pem',
-              'DB_USER=' ~ db_machine.database.role,
-              'DB_PASSWORD=' ~ lookup('ansible.builtin.file', pki_dir ~ '/secrets/' ~ db_machine.database.role ~ '.password'),
-              'KEY_VAULT_URL=https://' ~ machines['key-vault'].interfaces['cases'] ~ ':8443',
+          {{ ['DB_URL=jdbc:postgresql://' ~ db_host ~ ':5432/' ~ case_database.name ~ '?sslmode=verify-full&sslrootcert=' ~ etc ~ '/tls/infra-ca.pem',
+              'DB_USER=' ~ case_database.role,
+              'DB_PASSWORD=' ~ lookup('ansible.builtin.file', pki_dir ~ '/secrets/' ~ case_database.role ~ '.password'),
+              'KEY_VAULT_URL=https://' ~ machines['key-vault'].interfaces['cases'] ~ ':443',
               'EVIDENCE_DIR=' ~ evidence_dir,
               'HMAC_KEY_FILE=' ~ etc ~ '/tls/hmac.key',
               'JWT_PUBLIC_KEY=' ~ etc ~ '/tls/jwt-public.pem']
              if uses_db else [] }}
 
-    # The firewall must allow this flow (make firewall), or the check times out.
+    # Configure network access separately before checking the database connection.
     - name: Check the database answers over TLS with a certificate of the Infra CA
       when: uses_db
       ansible.builtin.shell: |

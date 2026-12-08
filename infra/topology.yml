@@ -14,22 +14,14 @@ machines:
     cpus: 2
     interfaces:
       external: 10.10.10.10
-      # a second card on the UI network gives the internal path (decided 1 December): the
-      # same machine reaches the UI through WireGuard (external) or directly here (internal)
-      ui: 10.10.20.10
 
   employee-ui-server:
-    memory_mb: 1024   # buffers evidence uploads (MAX_UPLOAD_MB)
+    memory_mb: 1024 # buffers evidence uploads (MAX_UPLOAD_MB)
     interfaces:
       external: 10.10.10.11
       ui: 10.10.20.11
-    # the managers are on other networks, reached through the internal firewall
-    routes:
-      - { to: 10.10.40.0/24, via: 10.10.20.254 }
-      - { to: 10.10.50.0/24, via: 10.10.20.254 }
 
   internal-firewall:
-    router: true
     interfaces:
       ui: 10.10.20.254
       auth: 10.10.40.254
@@ -38,43 +30,16 @@ machines:
   auth-server:
     interfaces:
       auth: 10.10.40.11
-    routes:
-      - { to: 10.10.20.0/24, via: 10.10.40.254 }
 
   case-manager-server:
-    memory_mb: 1024   # buffers evidence uploads (MAX_UPLOAD_MB)
+    memory_mb: 1024 # buffers evidence uploads (MAX_UPLOAD_MB)
     interfaces:
       cases: 10.10.50.12
-    routes:
-      - { to: 10.10.20.0/24, via: 10.10.50.254 }
 
   key-vault:
     interfaces:
       cases: 10.10.50.32
 
   case-manager-database:
-    # the database and the one role the application connects with
-    database: { name: cases, role: case_manager }
     interfaces:
       cases: 10.10.50.22
-
-# The only traffic allowed. Every machine drops everything else, in both directions:
-# what it receives (input), what it sends (output) and, on the internal firewall, what it
-# forwards. `make firewall` turns this list into nftables rules on each machine.
-#
-# from, to      machine names
-# from_net,     which network's address of each machine is used; when they differ the
-# to_net        traffic crosses the internal firewall, which must allow it too
-# from_addr,    explicit addresses and `dev`, for traffic inside the WireGuard tunnel
-# to_addr, dev
-# proto, port   tcp unless said otherwise. 443 for the UI server, 8443
-#               for the Java servers that the UI server calls (the contract in
-#               apps/employee-ui-server/README.md), 5432 for PostgreSQL.
-flows:
-  - { from: employee, to: employee-ui-server, from_net: external, to_net: external, proto: udp, port: 51820, note: WireGuard tunnel }
-  - { from: employee, to: employee-ui-server, from_addr: 10.10.90.2, to_addr: 10.10.90.1, dev: wg0, port: 443, note: HTTPS inside the tunnel (external) }
-  - { from: employee, to: employee-ui-server, from_net: ui, to_net: ui, port: 443, note: HTTPS on the UI network (internal) }
-  - { from: employee-ui-server, to: auth-server, from_net: ui, to_net: auth, port: 8443, note: the UI server calls Auth's Java server directly (contract of the UI server README) }
-  - { from: employee-ui-server, to: case-manager-server, from_net: ui, to_net: cases, port: 8443, note: the UI server calls the Case Manager's Java server directly (contract of the UI server README) }
-  - { from: case-manager-server, to: case-manager-database, from_net: cases, to_net: cases, port: 5432 }
-  - { from: case-manager-server, to: key-vault, from_net: cases, to_net: cases, port: 8443, note: wrap and unwrap the data keys of the cases }

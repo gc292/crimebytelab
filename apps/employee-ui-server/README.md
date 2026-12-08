@@ -5,39 +5,39 @@ The client only holds an opaque session cookie (`__Host-session`), never the tok
 
 ## API
 
-| Request | Session | Forwarded to | Used by the [CLI](../employee-cli/README.md) command |
-|---|---|---|---|
-| `GET /health` | no | answered here | `health` |
-| `POST /auth/challenge` | no | Auth server, `POST /challenge` | `login` (first step: the Auth server's nonce) |
-| `POST /auth/login` | no | Auth server, `POST /login` | `login` (password and signature) |
-| `POST /auth/logout` | no | answered here; also Auth server, `POST /logout` | `logout` |
-| `POST /cases/list` | yes | Case Manager, same path | `list-cases` |
-| `POST /cases/read` | yes | Case Manager, same path | `read-case` |
-| `POST /cases/download` | yes | Case Manager, same path | `download-evidence` |
-| `POST /cases/check` | yes | Case Manager, same path | `check-evidence` |
-| `POST /cases/evidence` | yes | Case Manager, same path | `upload-evidence` |
-| `POST /cases` | yes | Case Manager, same path | `create-case` (manager) |
-| `POST /cases/assign` | yes | Case Manager, same path | `assign-case` (manager) |
-| `POST /cases/remove-access` | yes | Case Manager, same path | `remove-case-access` (manager) |
-| `POST /cases/revoke-certificate` | yes | Case Manager, same path | `revoke-certificate` (manager) |
-| `POST /auth/disable-account` | yes, manager | Auth server, `POST /accounts/disable`, with the manager's access token; the user's sessions here end at once | `disable-account` (manager) |
-| `POST /auth/enable-account` | yes, manager | Auth server, `POST /accounts/enable` | `enable-account` (manager) |
-| `POST /auth/revoke-certificate` | yes, manager | Auth server, `POST /certificates/revoke` | `revoke-certificate` (manager) |
+| Request                          | Session      | Forwarded to                                                                                                 | Used by the [CLI](../employee-cli/README.md) command |
+| -------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
+| `GET /health`                    | no           | answered here                                                                                                | `health`                                             |
+| `POST /auth/challenge`           | no           | Auth server, `POST /challenge`                                                                               | `login` (first step: the Auth server's nonce)        |
+| `POST /auth/login`               | no           | Auth server, `POST /login`                                                                                   | `login` (password and signature)                     |
+| `POST /auth/logout`              | no           | answered here; also Auth server, `POST /logout`                                                              | `logout`                                             |
+| `POST /cases/list`               | yes          | Case Manager, same path                                                                                      | `list-cases`                                         |
+| `POST /cases/read`               | yes          | Case Manager, same path                                                                                      | `read-case`                                          |
+| `POST /cases/download`           | yes          | Case Manager, same path                                                                                      | `download-evidence`                                  |
+| `POST /cases/check`              | yes          | Case Manager, same path                                                                                      | `check-evidence`                                     |
+| `POST /cases/evidence`           | yes          | Case Manager, same path                                                                                      | `upload-evidence`                                    |
+| `POST /cases`                    | yes          | Case Manager, same path                                                                                      | `create-case` (manager)                              |
+| `POST /cases/assign`             | yes          | Case Manager, same path                                                                                      | `assign-case` (manager)                              |
+| `POST /cases/remove-access`      | yes          | Case Manager, same path                                                                                      | `remove-case-access` (manager)                       |
+| `POST /cases/revoke-certificate` | yes          | Case Manager, same path                                                                                      | `revoke-certificate` (manager)                       |
+| `POST /auth/disable-account`     | yes, manager | Auth server, `POST /accounts/disable`, with the manager's access token; the user's sessions here end at once | `disable-account` (manager)                          |
+| `POST /auth/enable-account`      | yes, manager | Auth server, `POST /accounts/enable`                                                                         | `enable-account` (manager)                           |
+| `POST /auth/revoke-certificate`  | yes, manager | Auth server, `POST /certificates/revoke`                                                                     | `revoke-certificate` (manager)                       |
 
 The server forwards any `POST` to `/cases` or under it, with its body. Query strings are dropped.
 Case ids go in the body, never in the URL, so they do not appear in access logs; see the [request bodies](../employee-cli/README.md#request-bodies). It answers `403` to an examiner on `/cases`, `/cases/assign` and `/cases/remove-access`. The Case Manager checks the role again.
 
 ## Responses
 
-| Status | When |
-|---|---|
-| `200` on login | Body `{"userId": "...", "role": "..."}` and the session cookie |
-| `204` on logout | The session is removed and the cookie cleared |
-| `400` | Invalid path under `/cases` |
-| `401` | Login failed, or no valid session |
-| `403` | An examiner called a manager-only path |
-| `429` | More than 10 login requests from one address in a minute |
-| `502` | An internal server is unreachable or sent an incomplete reply |
+| Status          | When                                                           |
+| --------------- | -------------------------------------------------------------- |
+| `200` on login  | Body `{"userId": "...", "role": "..."}` and the session cookie |
+| `204` on logout | The session is removed and the cookie cleared                  |
+| `400`           | Invalid path under `/cases`                                    |
+| `401`           | Login failed, or no valid session                              |
+| `403`           | An examiner called a manager-only path                         |
+| `429`           | More than 10 login requests from one address in a minute       |
+| `502`           | An internal server is unreachable or sent an incomplete reply  |
 
 Statuses from the Case Manager are passed on unchanged.
 
@@ -48,10 +48,10 @@ They are kept in memory for now, so a restart logs everyone out.
 
 ## Settings
 
-| Environment variable | Default |
-|---|---|
-| `AUTH_URL` | `https://10.10.40.11:8443` |
-| `CASES_URL` | `https://10.10.50.12:8443` |
+| Environment variable | Default                    |
+| -------------------- | -------------------------- |
+| `AUTH_URL`           | `https://10.10.40.11:443` |
+| `CASES_URL`          | `https://10.10.50.12:443` |
 
 ## Current limitations
 

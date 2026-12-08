@@ -1,0 +1,40 @@
+root = true
+
+[*]
+indent_style = space
+indent_size = 4
+end_of_line = lf
+charset = utf-8
+trim_trailing_whitespace = true
+insert_final_newline = true
+
+[*.java]
+continuation_indent_size = 8
+
+[*.{yml,yaml}]
+indent_size = 2
+
+[*.{rb,yml.j2,yaml.j2}]
+indent_size = 2
+
+[Vagrantfile]
+indent_size = 2
+
+# Make recipes require tabs.
+[Makefile]
+indent_style = tab
+indent_size = tab
+tab_width = 4
+
+# Preserve Markdown hard line breaks written as two trailing spaces.
+[*.md]
+trim_trailing_whitespace = false
+
+# XML, HTML, SQL and text configuration files use the four-space defaults.
+[*.sh]
+# shfmt options; the shell dialect is inferred from each script's shebang.
+binary_next_line = false
+switch_case_indent = false
+space_redirects = false
+keep_padding = false
+function_next_line = false

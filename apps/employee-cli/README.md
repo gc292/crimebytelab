@@ -5,43 +5,43 @@ See the [project README](../../README.md#employee-cli) for how to build, install
 
 ## Commands and API requests
 
-| Command | Asks for | Request to the UI server |
-|---|---|---|
-| `login` | username, password (and the password of the signing key, unless given) | `POST /auth/challenge`, then `POST /auth/login` with the password and a signature |
-| `logout` | | `POST /auth/logout` |
-| `list-cases` | | `POST /cases/list`, answering `{"cases": ["<case number>", ...]}`: those not closed, all for a manager, else the assigned ones |
-| `read-case` | case number | `POST /cases/read` |
-| `upload-evidence` | case number, file | `POST /cases/evidence` |
-| `download-evidence` | case number, evidence id, file to save | `POST /cases/read` (to learn the recorded hash and size), then `POST /cases/download`; the CLI signs an `evidence_download` statement, checks the bytes against the recorded hash and size and writes the file only if they match |
-| `check-evidence` | case number, evidence id | `POST /cases/check`, answering whether the stored file still matches its record |
-| `create-case` (manager) | case number, title, requester | `POST /cases` |
-| `assign-case` (manager) | case number, user id | `POST /cases/assign` |
-| `remove-case-access` (manager) | case number, user id | `POST /cases/remove-access` |
-| `disable-account` (manager) | user id | `POST /auth/disable-account` |
-| `enable-account` (manager) | user id | `POST /auth/enable-account` |
-| `revoke-certificate` (manager) | serial number (hex), reason | `POST /auth/revoke-certificate` and `POST /cases/revoke-certificate` |
-| `no-cert-test` | | `GET /health` without a client certificate, which must be refused |
-| `health` | | `GET /health` |
-| `help` | | none |
-| `exit` | | none |
+| Command                        | Asks for                                                               | Request to the UI server                                                                                                                                                                                                          |
+| ------------------------------ | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `login`                        | username, password (and the password of the signing key, unless given) | `POST /auth/challenge`, then `POST /auth/login` with the password and a signature                                                                                                                                                 |
+| `logout`                       |                                                                        | `POST /auth/logout`                                                                                                                                                                                                               |
+| `list-cases`                   |                                                                        | `POST /cases/list`, answering `{"cases": ["<case number>", ...]}`: those not closed, all for a manager, else the assigned ones                                                                                                    |
+| `read-case`                    | case number                                                            | `POST /cases/read`                                                                                                                                                                                                                |
+| `upload-evidence`              | case number, file                                                      | `POST /cases/evidence`                                                                                                                                                                                                            |
+| `download-evidence`            | case number, evidence id, file to save                                 | `POST /cases/read` (to learn the recorded hash and size), then `POST /cases/download`; the CLI signs an `evidence_download` statement, checks the bytes against the recorded hash and size and writes the file only if they match |
+| `check-evidence`               | case number, evidence id                                               | `POST /cases/check`, answering whether the stored file still matches its record                                                                                                                                                   |
+| `create-case` (manager)        | case number, title, requester                                          | `POST /cases`                                                                                                                                                                                                                     |
+| `assign-case` (manager)        | case number, user id                                                   | `POST /cases/assign`                                                                                                                                                                                                              |
+| `remove-case-access` (manager) | case number, user id                                                   | `POST /cases/remove-access`                                                                                                                                                                                                       |
+| `disable-account` (manager)    | user id                                                                | `POST /auth/disable-account`                                                                                                                                                                                                      |
+| `enable-account` (manager)     | user id                                                                | `POST /auth/enable-account`                                                                                                                                                                                                       |
+| `revoke-certificate` (manager) | serial number (hex), reason                                            | `POST /auth/revoke-certificate` and `POST /cases/revoke-certificate`                                                                                                                                                              |
+| `no-cert-test`                 |                                                                        | `GET /health` without a client certificate, which must be refused                                                                                                                                                                 |
+| `health`                       |                                                                        | `GET /health`                                                                                                                                                                                                                     |
+| `help`                         |                                                                        | none                                                                                                                                                                                                                              |
+| `exit`                         |                                                                        | none                                                                                                                                                                                                                              |
 
 There are two roles, `manager` and `examiner`. Manager commands are refused for an examiner by the CLI and by the UI server, to fail fast. The Case Manager enforces this again from the signed token, because the CLI can be changed or bypassed.
 
 ## Request bodies
 
-| Command | Content type | Body |
-|---|---|---|
-| `login` (challenge) | `application/json` | `{"username": "..."}` |
-| `login` | `application/json` | `{"username", "password", "serverNonce", "clientNonce", "statement", "signature", "certificate"}` |
-| `disable-account`, `enable-account` | `application/json` | `{"userId": "...", "statement", "signature", "certificate"}` |
-| `revoke-certificate` | `application/json` | `{"serial": "...", "reason": "...", "statement", "signature", "certificate"}` (the reason only to the Case Manager); sent twice, each with its own signature |
-| `read-case` | `application/json` | `{"caseId": "..."}` |
-| `download-evidence` | `application/json` | `{"caseId": "...", "evidenceId": "...", "statement", "signature", "certificate"}`; answers the file's bytes |
-| `check-evidence` | `application/json` | `{"caseId": "...", "evidenceId": "..."}` (not signed: it changes nothing and releases nothing) |
-| `remove-case-access` | `application/json` | `{"caseId": "...", "userId": "..."}` |
-| `create-case` | `application/json` | `{"number": "...", "title": "...", "requester": "..."}` |
-| `assign-case` | `application/json` | `{"caseId": "...", "userId": "..."}` |
-| `upload-evidence` | `multipart/form-data` | fields `caseId` and `sha256` (computed by the CLI), then part `file` with the file name and bytes |
+| Command                             | Content type          | Body                                                                                                                                                         |
+| ----------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `login` (challenge)                 | `application/json`    | `{"username": "..."}`                                                                                                                                        |
+| `login`                             | `application/json`    | `{"username", "password", "serverNonce", "clientNonce", "statement", "signature", "certificate"}`                                                            |
+| `disable-account`, `enable-account` | `application/json`    | `{"userId": "...", "statement", "signature", "certificate"}`                                                                                                 |
+| `revoke-certificate`                | `application/json`    | `{"serial": "...", "reason": "...", "statement", "signature", "certificate"}` (the reason only to the Case Manager); sent twice, each with its own signature |
+| `read-case`                         | `application/json`    | `{"caseId": "..."}`                                                                                                                                          |
+| `download-evidence`                 | `application/json`    | `{"caseId": "...", "evidenceId": "...", "statement", "signature", "certificate"}`; answers the file's bytes                                                  |
+| `check-evidence`                    | `application/json`    | `{"caseId": "...", "evidenceId": "..."}` (not signed: it changes nothing and releases nothing)                                                               |
+| `remove-case-access`                | `application/json`    | `{"caseId": "...", "userId": "..."}`                                                                                                                         |
+| `create-case`                       | `application/json`    | `{"number": "...", "title": "...", "requester": "..."}`                                                                                                      |
+| `assign-case`                       | `application/json`    | `{"caseId": "...", "userId": "..."}`                                                                                                                         |
+| `upload-evidence`                   | `multipart/form-data` | fields `caseId` and `sha256` (computed by the CLI), then part `file` with the file name and bytes                                                            |
 
 `caseId` is the case number, such as `CBL-TEST-001`; `userId` is the UUID shown at login.
 Case ids and file names are sent only in request bodies, never in URLs, so they do not appear in access logs.
@@ -50,21 +50,21 @@ The session cookie is kept in memory, so leaving the program discards it.
 
 ## Settings
 
-| Environment variable | Default |
-|---|---|
-| `SERVER_URL` | `https://ui.crimebytelab.test` |
-| `TLS_DIR` (holds `keystore.p12` and `truststore.p12`) | `~/tls` |
-| `KEYSTORE_PASSWORD` (the same for both stores) | asked for |
+| Environment variable                                  | Default                        |
+| ----------------------------------------------------- | ------------------------------ |
+| `SERVER_URL`                                          | `https://ui.crimebytelab.test` |
+| `TLS_DIR` (holds `keystore.p12` and `truststore.p12`) | `~/tls`                        |
+| `KEYSTORE_PASSWORD` (the same for both stores)        | asked for                      |
 
 ## Signed actions
 
 The login, `assign-case`, `remove-case-access`, `upload-evidence`, `disable-account`, `enable-account` and `revoke-certificate` are signed with the user's own key, and the servers refuse them without a valid signature. The login is signed in two steps: the Auth server gives a nonce, and the CLI signs it together with a nonce of its own and the server's name, then sends the signature with the password. The key is in a PKCS12 file made by `make pki` (`pki/employees/<user id>/signing.p12`, with its password in `signing.env`).
 
-| Environment variable | Default |
-|---|---|
-| `SIGNING_P12` | `~/signing.p12` |
-| `SIGNING_PASSWORD` | asked for the first time a signature is needed |
-| `SIGNING_DIR` | for a test on one machine: a folder as in `pki/employees` (one sub-folder per user id, and `names.txt` saying which user name has which id); the key of the user who logs in is used |
+| Environment variable | Default                                                                                                                                                                              |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `SIGNING_P12`        | `~/signing.p12`                                                                                                                                                                      |
+| `SIGNING_PASSWORD`   | asked for the first time a signature is needed                                                                                                                                       |
+| `SIGNING_DIR`        | for a test on one machine: a folder as in `pki/employees` (one sub-folder per user id, and `names.txt` saying which user name has which id); the key of the user who logs in is used |
 
 The request carries, besides its fields, `statement`, `signature` and `certificate` (base64). The key must belong to the logged-in user, or the CLI refuses to sign. The statement format and the checks are in [the design](../../docs/DESIGN.md#7-authorisation-audit-evidence).
 

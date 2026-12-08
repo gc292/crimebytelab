@@ -32,27 +32,47 @@ final class EvidenceMac {
     static EvidenceMac fromEnvironment() {
         var env = System.getenv();
         Path file = env.containsKey("HMAC_KEY_FILE")
-                ? Path.of(env.get("HMAC_KEY_FILE"))
-                : Path.of(env.getOrDefault("TLS_DIR", "/etc/crimebytelab/tls"), "hmac.key");
+            ? Path.of(env.get("HMAC_KEY_FILE"))
+            : Path.of(
+                  env.getOrDefault("TLS_DIR", "/etc/crimebytelab/tls"),
+                  "hmac.key"
+              );
         try {
             byte[] bytes = Files.readAllBytes(file);
             if (bytes.length != KEY_BYTES) {
-                throw new IllegalStateException(file + " must hold " + KEY_BYTES + " bytes");
+                throw new IllegalStateException(
+                    file + " must hold " + KEY_BYTES + " bytes"
+                );
             }
             return new EvidenceMac(bytes);
         } catch (IOException e) {
-            throw new IllegalStateException("Cannot read the evidence HMAC key " + file, e);
+            throw new IllegalStateException(
+                "Cannot read the evidence HMAC key " + file,
+                e
+            );
         }
     }
 
-    byte[] compute(UUID caseId, UUID evidenceId, String name, long size, byte[] sha256, UUID acquiredBy) {
+    byte[] compute(
+        UUID caseId,
+        UUID evidenceId,
+        String name,
+        long size,
+        byte[] sha256,
+        UUID acquiredBy
+    ) {
         try {
             var mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(key, "HmacSHA256"));
             // every part with its length in front, so two different rows never give the same input
             for (byte[] part : new byte[][] {
-                    text(caseId.toString()), text(evidenceId.toString()), text(name),
-                    ByteBuffer.allocate(8).putLong(size).array(), sha256, text(acquiredBy.toString())}) {
+                text(caseId.toString()),
+                text(evidenceId.toString()),
+                text(name),
+                ByteBuffer.allocate(8).putLong(size).array(),
+                sha256,
+                text(acquiredBy.toString()),
+            }) {
                 mac.update(ByteBuffer.allocate(4).putInt(part.length).array());
                 mac.update(part);
             }
@@ -62,10 +82,22 @@ final class EvidenceMac {
         }
     }
 
-    boolean matches(byte[] stored, UUID caseId, UUID evidenceId, String name, long size, byte[] sha256,
-                    UUID acquiredBy) {
-        return stored != null
-                && MessageDigest.isEqual(stored, compute(caseId, evidenceId, name, size, sha256, acquiredBy));
+    boolean matches(
+        byte[] stored,
+        UUID caseId,
+        UUID evidenceId,
+        String name,
+        long size,
+        byte[] sha256,
+        UUID acquiredBy
+    ) {
+        return (
+            stored != null &&
+            MessageDigest.isEqual(
+                stored,
+                compute(caseId, evidenceId, name, size, sha256, acquiredBy)
+            )
+        );
     }
 
     private static byte[] text(String value) {

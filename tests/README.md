@@ -7,6 +7,7 @@ tests/run.sh integration   end-to-end only: needs `make pki` and PostgreSQL (PGB
 ```
 
 **Unit tests** (JUnit, `mvn test`)
+
 - `StatementVerifierTest` (common): the checks of a signed statement: signer, request match, freshness, Employee CA,
   tampering, malformed text, nonce format.
 - `EvidenceStoreTest`, `EvidenceMacTest` (Case Manager): encryption round trip, tampered, truncated, moved or

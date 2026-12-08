@@ -1,0 +1,2 @@
+# Report all levels, including style suggestions. Infer the shell from the shebang.
+severity=style

@@ -5,9 +5,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.javalin.config.JavalinConfig;
 import io.javalin.http.Context;
-import pt.tecnico.sirs.common.Debug;
-import pt.tecnico.sirs.common.StatementVerifier;
-
 import java.io.IOException;
 import java.net.InetAddress;
 import java.security.GeneralSecurityException;
@@ -21,6 +18,8 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import pt.tecnico.sirs.common.Debug;
+import pt.tecnico.sirs.common.StatementVerifier;
 
 /**
  * The commands of the employees. Managers can access every case; other users only the cases
@@ -30,7 +29,8 @@ import java.util.UUID;
 final class Cases {
 
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final String UI_SERVER = "CN=employee-ui-server,O=CrimeByteLab";
+    private static final String UI_SERVER =
+        "CN=employee-ui-server,O=CrimeByteLab";
     // Internal: the request came from the UI network. External: it came through the VPN (10.10.90.0/24).
     // Anything else is recorded as external as well, the less trusted of the two.
     private static final String UI_NETWORK = "10.10.20.";
@@ -42,8 +42,14 @@ final class Cases {
     private final EvidenceMac mac;
     private final SignedActions signedActions;
 
-    Cases(TokenVerifier tokens, Database db, EvidenceStore evidence, KeyVaultClient vault, EvidenceMac mac,
-          SignedActions signedActions) {
+    Cases(
+        TokenVerifier tokens,
+        Database db,
+        EvidenceStore evidence,
+        KeyVaultClient vault,
+        EvidenceMac mac,
+        SignedActions signedActions
+    ) {
         this.tokens = tokens;
         this.mac = mac;
         this.signedActions = signedActions;
@@ -54,6 +60,7 @@ final class Cases {
 
     /** One request of an authenticated user. */
     private static final class Call {
+
         final Context ctx;
         final DecodedJWT token;
         final UUID userId;
@@ -76,6 +83,7 @@ final class Cases {
 
     /** A request that is answered with an error. */
     static final class Refused extends RuntimeException {
+
         final int status;
 
         Refused(int status, String message) {
@@ -95,13 +103,33 @@ final class Cases {
         route(config, "/cases/download", "download_evidence", this::download);
         route(config, "/cases/check", "check_evidence", this::check);
         route(config, "/cases", "create_case", managerOnly(this::create));
-        route(config, "/cases/assign", "assign_case", managerOnly(this::assign));
-        route(config, "/cases/remove-access", "remove_access", managerOnly(this::remove));
-        route(config, "/cases/revoke-certificate", "revoke_certificate", managerOnly(this::revokeCertificate));
+        route(
+            config,
+            "/cases/assign",
+            "assign_case",
+            managerOnly(this::assign)
+        );
+        route(
+            config,
+            "/cases/remove-access",
+            "remove_access",
+            managerOnly(this::remove)
+        );
+        route(
+            config,
+            "/cases/revoke-certificate",
+            "revoke_certificate",
+            managerOnly(this::revokeCertificate)
+        );
     }
 
     /** The only way to add a command, so none can skip the check of the token. */
-    private void route(JavalinConfig config, String path, String operation, Command command) {
+    private void route(
+        JavalinConfig config,
+        String path,
+        String operation,
+        Command command
+    ) {
         config.routes.post(path, ctx -> {
             var token = tokens.verify(ctx.header("Authorization"));
             if (token.isEmpty()) {
@@ -112,7 +140,10 @@ final class Cases {
             try {
                 command.run(call);
             } catch (Refused e) {
-                Debug.log("case-manager-server", operation + " REFUSED: " + e.getMessage());
+                Debug.log(
+                    "case-manager-server",
+                    operation + " REFUSED: " + e.getMessage()
+                );
                 db.transaction(connection -> {
                     audit(connection, call, "refused: " + e.getMessage());
                     return null;
@@ -159,14 +190,27 @@ final class Cases {
     /** The numbers of the cases not yet closed: all of them for managers, else the assigned ones. */
     private void list(Call call) throws Exception {
         db.transaction(connection -> {
-            var rows = Database.query(connection, """
-                    SELECT number FROM cases c
-                    WHERE status <> 'closed' AND (? OR EXISTS (
-                        SELECT 1 FROM case_assignments a
-                        WHERE a.case_id = c.id AND a.user_id = ? AND a.revoked_at IS NULL))
-                    ORDER BY number""", call.isManager(), call.userId);
+            var rows = Database.query(
+                connection,
+                """
+                SELECT number FROM cases c
+                WHERE status <> 'closed' AND (? OR EXISTS (
+                    SELECT 1 FROM case_assignments a
+                    WHERE a.case_id = c.id AND a.user_id = ? AND a.revoked_at IS NULL))
+                ORDER BY number""",
+                call.isManager(),
+                call.userId
+            );
             audit(connection, call, "ok");
-            call.ctx.json(Map.of("cases", rows.stream().map(row -> row.get("number")).toList()));
+            call.ctx.json(
+                Map.of(
+                    "cases",
+                    rows
+                        .stream()
+                        .map(row -> row.get("number"))
+                        .toList()
+                )
+            );
             return null;
         });
     }
@@ -176,22 +220,41 @@ final class Cases {
         call.detail.put("case", number);
         db.transaction(connection -> {
             var found = accessibleCase(connection, call, number);
-            var answer = new LinkedHashMap<>(Database.query(connection, """
+            var answer = new LinkedHashMap<>(
+                Database.query(
+                    connection,
+                    """
                     SELECT number, title, requester, status, created_by, created_at, closed_at
-                    FROM cases WHERE id = ?""", found.id()).get(0));
+                    FROM cases WHERE id = ?""",
+                    found.id()
+                ).get(0)
+            );
             var items = new java.util.ArrayList<Map<String, Object>>();
-            for (var row : Database.query(connection, """
-                    SELECT id, name, size_bytes, hash_algo, hash, mac, acquired_by, acquired_at
-                    FROM evidence_items WHERE case_id = ? ORDER BY acquired_at""", found.id())) {
+            for (var row : Database.query(
+                connection,
+                """
+                SELECT id, name, size_bytes, hash_algo, hash, mac, acquired_by, acquired_at
+                FROM evidence_items WHERE case_id = ? ORDER BY acquired_at""",
+                found.id()
+            )) {
                 var item = new LinkedHashMap<String, Object>(row);
                 byte[] sha = (byte[]) item.remove("hash");
-                boolean valid = mac.matches((byte[]) item.remove("mac"), found.id(), (UUID) row.get("id"),
-                        (String) row.get("name"), ((Number) row.get("size_bytes")).longValue(), sha,
-                        (UUID) row.get("acquired_by"));
+                boolean valid = mac.matches(
+                    (byte[]) item.remove("mac"),
+                    found.id(),
+                    (UUID) row.get("id"),
+                    (String) row.get("name"),
+                    ((Number) row.get("size_bytes")).longValue(),
+                    sha,
+                    (UUID) row.get("acquired_by")
+                );
                 item.put("hash", HexFormat.of().formatHex(sha));
                 item.put("macValid", valid);
                 if (!valid) {
-                    call.detail.put("integrity", "HMAC mismatch on item " + row.get("id"));
+                    call.detail.put(
+                        "integrity",
+                        "HMAC mismatch on item " + row.get("id")
+                    );
                 }
                 items.add(item);
             }
@@ -206,16 +269,37 @@ final class Cases {
         String number = call.ctx.formParam("caseId");
         String digest = call.ctx.formParam("sha256");
         var file = call.ctx.uploadedFile("file");
-        if (number == null || number.isBlank() || number.length() > 100 || file == null
-                || digest == null || !digest.matches("[0-9a-fA-F]{64}")) {
+        if (
+            number == null ||
+            number.isBlank() ||
+            number.length() > 100 ||
+            file == null ||
+            digest == null ||
+            !digest.matches("[0-9a-fA-F]{64}")
+        ) {
             throw new Refused(400, "caseId, sha256 and file are required");
         }
         call.detail.put("case", number);
         // the signer vouches for the file: its name and hash now, its size once it has been received
-        var signed = signedActions.verify(call.ctx.formParam("statement"), call.ctx.formParam("signature"),
-                call.ctx.formParam("certificate"), "evidence_transfer", call.userId,
-                Map.of("case", number, "name", file.filename(), "sha256", digest.toLowerCase()), Instant.now());
-        var found = db.transaction(connection -> accessibleCase(connection, call, number));
+        var signed = signedActions.verify(
+            call.ctx.formParam("statement"),
+            call.ctx.formParam("signature"),
+            call.ctx.formParam("certificate"),
+            "evidence_transfer",
+            call.userId,
+            Map.of(
+                "case",
+                number,
+                "name",
+                file.filename(),
+                "sha256",
+                digest.toLowerCase()
+            ),
+            Instant.now()
+        );
+        var found = db.transaction(connection ->
+            accessibleCase(connection, call, number)
+        );
         if ("closed".equals(found.status())) {
             throw new Refused(409, "the case is closed");
         }
@@ -227,31 +311,70 @@ final class Cases {
         try (var content = file.content()) {
             var stored = evidence.store(content, key, found.id(), id, hash);
             if (stored.isEmpty()) {
-                throw new Refused(400, "sha256 does not match the file received");
+                throw new Refused(
+                    400,
+                    "sha256 does not match the file received"
+                );
             }
             size = stored.getAsLong();
         }
         if (!String.valueOf(size).equals(signed.fields().get("size"))) {
             evidence.delete(id);
-            throw new Refused(400, "the size in the signed statement is not the size received");
+            throw new Refused(
+                400,
+                "the size in the signed statement is not the size received"
+            );
         }
 
         boolean recorded = false;
         try {
             db.transaction(connection -> {
-                Database.update(connection, """
-                        INSERT INTO evidence_items (id, case_id, ref, name, size_bytes, hash, mac, acquired_by)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                        id, found.id(), id.toString(), file.filename(), size, hash,
-                        mac.compute(found.id(), id, file.filename(), size, hash, call.userId), call.userId);
-                Database.update(connection, """
-                        INSERT INTO integrity_checks (evidence_id, trigger_event, computed_hash, ok, checked_by)
-                        VALUES (?, 'ingest', ?, true, ?)""", id, hash, call.userId);
+                Database.update(
+                    connection,
+                    """
+                    INSERT INTO evidence_items (id, case_id, ref, name, size_bytes, hash, mac, acquired_by)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                    id,
+                    found.id(),
+                    id.toString(),
+                    file.filename(),
+                    size,
+                    hash,
+                    mac.compute(
+                        found.id(),
+                        id,
+                        file.filename(),
+                        size,
+                        hash,
+                        call.userId
+                    ),
+                    call.userId
+                );
+                Database.update(
+                    connection,
+                    """
+                    INSERT INTO integrity_checks (evidence_id, trigger_event, computed_hash, ok, checked_by)
+                    VALUES (?, 'ingest', ?, true, ?)""",
+                    id,
+                    hash,
+                    call.userId
+                );
                 // the signed statement is the proof of the handover, and is linked to it
-                UUID signedAction = signedActions.record(connection, signed, found.id(), id);
-                Database.update(connection, """
-                        INSERT INTO custody_events (evidence_id, to_user, reason, signed_action_id)
-                        VALUES (?, ?, 'acquisition', ?)""", id, call.userId, signedAction);
+                UUID signedAction = signedActions.record(
+                    connection,
+                    signed,
+                    found.id(),
+                    id
+                );
+                Database.update(
+                    connection,
+                    """
+                    INSERT INTO custody_events (evidence_id, to_user, reason, signed_action_id)
+                    VALUES (?, ?, 'acquisition', ?)""",
+                    id,
+                    call.userId,
+                    signedAction
+                );
                 call.detail.put("signedAction", signedAction.toString());
                 call.evidenceId = id;
                 audit(connection, call, "ok");
@@ -264,7 +387,11 @@ final class Cases {
                 evidence.delete(id);
             }
         }
-        call.ctx.status(201).json(Map.of("caseId", number, "evidenceId", id, "sizeBytes", size));
+        call.ctx
+            .status(201)
+            .json(
+                Map.of("caseId", number, "evidenceId", id, "sizeBytes", size)
+            );
     }
 
     /**
@@ -274,19 +401,28 @@ final class Cases {
     private void download(Call call) throws Exception {
         var checked = verifyAccessibleItem(call, true);
         if (!checked.ok()) {
-            throw new Refused(409, "integrity check failed: " + checked.problem());
+            throw new Refused(
+                409,
+                "integrity check failed: " + checked.problem()
+            );
         }
         db.transaction(connection -> {
             audit(connection, call, "ok");
             return null;
         });
-        call.ctx.status(200).contentType("application/octet-stream").result(checked.content());
+        call.ctx
+            .status(200)
+            .contentType("application/octet-stream")
+            .result(checked.content());
     }
 
     /** Runs the integrity check of an item and reports it, without handing the item out. */
     private void check(Call call) throws Exception {
         var checked = verifyAccessibleItem(call, false);
-        call.detail.put("integrity", checked.ok() ? "ok" : "FAILED: " + checked.problem());
+        call.detail.put(
+            "integrity",
+            checked.ok() ? "ok" : "FAILED: " + checked.problem()
+        );
         db.transaction(connection -> {
             audit(connection, call, "ok");
             return null;
@@ -301,9 +437,17 @@ final class Cases {
         call.ctx.json(answer);
     }
 
-    private record Checked(byte[] content, byte[] computedHash, boolean ok, String problem) { }
+    private record Checked(
+        byte[] content,
+        byte[] computedHash,
+        boolean ok,
+        String problem
+    ) {}
 
-    private Checked verifyAccessibleItem(Call call, boolean signedDownload) throws Exception {
+    private Checked verifyAccessibleItem(
+        Call call,
+        boolean signedDownload
+    ) throws Exception {
         var body = body(call);
         String number = field(body, "caseId", 100);
         String id = field(body, "evidenceId", 36);
@@ -316,13 +460,25 @@ final class Cases {
         // a download is signed by whoever takes the file; the statement is stored, and its nonce used up,
         // before anything is read, so a captured request cannot be sent again whatever the check says
         var signed = signedDownload
-                ? signedActions.verify(text(body, "statement"), text(body, "signature"), text(body, "certificate"),
-                        "evidence_download", call.userId, Map.of("case", number, "evidence", id.toLowerCase()), Instant.now())
-                : null;
+            ? signedActions.verify(
+                  text(body, "statement"),
+                  text(body, "signature"),
+                  text(body, "certificate"),
+                  "evidence_download",
+                  call.userId,
+                  Map.of("case", number, "evidence", id.toLowerCase()),
+                  Instant.now()
+              )
+            : null;
         var found = db.transaction(connection -> {
             var accessible = accessibleCase(connection, call, number);
             if (signed != null) {
-                call.detail.put("signedAction", signedActions.record(connection, signed, accessible.id(), evidenceId).toString());
+                call.detail.put(
+                    "signedAction",
+                    signedActions
+                        .record(connection, signed, accessible.id(), evidenceId)
+                        .toString()
+                );
             }
             return accessible;
         });
@@ -335,10 +491,20 @@ final class Cases {
      * file, a changed record or a file moved to another item are each noticed. The check is written to
      * integrity_checks with the hash that was computed (zeros if the file could not be read at all).
      */
-    private Checked verifyItem(Call call, Case found, UUID evidenceId) throws Exception {
-        var rows = db.transaction(connection -> Database.query(connection, """
+    private Checked verifyItem(
+        Call call,
+        Case found,
+        UUID evidenceId
+    ) throws Exception {
+        var rows = db.transaction(connection ->
+            Database.query(
+                connection,
+                """
                 SELECT name, size_bytes, hash, mac, acquired_by FROM evidence_items WHERE id = ? AND case_id = ?""",
-                evidenceId, found.id()));
+                evidenceId,
+                found.id()
+            )
+        );
         if (rows.isEmpty()) {
             throw new Refused(404, "no such evidence in this case");
         }
@@ -354,28 +520,54 @@ final class Cases {
         try {
             content = evidence.read(evidenceId, key, found.id(), recorded);
         } catch (IOException | GeneralSecurityException e) {
-            problem = "the stored file is missing, was changed, or does not belong to this item";
+            problem =
+                "the stored file is missing, was changed, or does not belong to this item";
         }
-        byte[] computed = content == null ? new byte[32] : MessageDigest.getInstance("SHA-256").digest(content);
+        byte[] computed =
+            content == null
+                ? new byte[32]
+                : MessageDigest.getInstance("SHA-256").digest(content);
         if (problem == null && !MessageDigest.isEqual(computed, recorded)) {
             problem = "the content does not have the recorded SHA-256";
         }
         if (problem == null && content.length != size) {
             problem = "the size is not the recorded size";
         }
-        if (problem == null && !mac.matches((byte[]) row.get("mac"), found.id(), evidenceId, name, size, recorded,
-                (UUID) row.get("acquired_by"))) {
+        if (
+            problem == null &&
+            !mac.matches(
+                (byte[]) row.get("mac"),
+                found.id(),
+                evidenceId,
+                name,
+                size,
+                recorded,
+                (UUID) row.get("acquired_by")
+            )
+        ) {
             problem = "the record was changed (its HMAC does not match)";
         }
         boolean ok = problem == null;
         db.transaction(connection -> {
-            Database.update(connection, """
-                    INSERT INTO integrity_checks (evidence_id, trigger_event, computed_hash, ok, checked_by)
-                    VALUES (?, 'access', ?, ?, ?)""", evidenceId, computed, ok, call.userId);
+            Database.update(
+                connection,
+                """
+                INSERT INTO integrity_checks (evidence_id, trigger_event, computed_hash, ok, checked_by)
+                VALUES (?, 'access', ?, ?, ?)""",
+                evidenceId,
+                computed,
+                ok,
+                call.userId
+            );
             return null;
         });
         if (!ok) {
-            System.err.println("WARNING: integrity check FAILED for evidence " + evidenceId + ": " + problem);
+            System.err.println(
+                "WARNING: integrity check FAILED for evidence " +
+                    evidenceId +
+                    ": " +
+                    problem
+            );
         }
         return new Checked(ok ? content : null, computed, ok, problem);
     }
@@ -392,10 +584,17 @@ final class Cases {
         byte[] wrapped = wrapKey(key);
 
         db.transaction(connection -> {
-            var created = Database.query(connection, """
-                    INSERT INTO cases (number, title, requester, wrapped_key, created_by)
-                    VALUES (?, ?, ?, ?, ?) ON CONFLICT (number) DO NOTHING RETURNING id""",
-                    number, title, requester, wrapped, call.userId);
+            var created = Database.query(
+                connection,
+                """
+                INSERT INTO cases (number, title, requester, wrapped_key, created_by)
+                VALUES (?, ?, ?, ?, ?) ON CONFLICT (number) DO NOTHING RETURNING id""",
+                number,
+                title,
+                requester,
+                wrapped,
+                call.userId
+            );
             if (created.isEmpty()) {
                 throw new Refused(409, "case number already exists");
             }
@@ -413,17 +612,34 @@ final class Cases {
         UUID user = userId(body);
         call.detail.put("user", user.toString());
         // the manager signs the assignment: who gives whom access to which case
-        var signed = signedActions.verify(text(body, "statement"), text(body, "signature"), text(body, "certificate"),
-                "case_assignment", call.userId, Map.of("case", number, "user", user.toString()), Instant.now());
+        var signed = signedActions.verify(
+            text(body, "statement"),
+            text(body, "signature"),
+            text(body, "certificate"),
+            "case_assignment",
+            call.userId,
+            Map.of("case", number, "user", user.toString()),
+            Instant.now()
+        );
         db.transaction(connection -> {
             var found = accessibleCase(connection, call, number);
             // a removed assignment is reactivated; the history stays in the audit log
-            Database.update(connection, """
-                    INSERT INTO case_assignments (case_id, user_id, assigned_by) VALUES (?, ?, ?)
-                    ON CONFLICT (case_id, user_id) DO UPDATE SET
-                        assigned_by = EXCLUDED.assigned_by, assigned_at = now(), revoked_at = NULL""",
-                    found.id(), user, call.userId);
-            call.detail.put("signedAction", signedActions.record(connection, signed, found.id(), null).toString());
+            Database.update(
+                connection,
+                """
+                INSERT INTO case_assignments (case_id, user_id, assigned_by) VALUES (?, ?, ?)
+                ON CONFLICT (case_id, user_id) DO UPDATE SET
+                    assigned_by = EXCLUDED.assigned_by, assigned_at = now(), revoked_at = NULL""",
+                found.id(),
+                user,
+                call.userId
+            );
+            call.detail.put(
+                "signedAction",
+                signedActions
+                    .record(connection, signed, found.id(), null)
+                    .toString()
+            );
             audit(connection, call, "ok");
             return null;
         });
@@ -438,20 +654,42 @@ final class Cases {
         var body = body(call);
         String serial = field(body, "serial", 64);
         if (!serial.matches("[0-9a-f]{1,64}")) {
-            throw new Refused(400, "serial must be lower-case hexadecimal, without leading zeros");
+            throw new Refused(
+                400,
+                "serial must be lower-case hexadecimal, without leading zeros"
+            );
         }
         String reason = body.path("reason").asText("");
-        if (reason.length() > 200 || reason.chars().anyMatch(Character::isISOControl)) {
+        if (
+            reason.length() > 200 ||
+            reason.chars().anyMatch(Character::isISOControl)
+        ) {
             throw new Refused(400, "reason is not valid");
         }
         call.detail.put("serial", serial);
-        var signed = signedActions.verify(text(body, "statement"), text(body, "signature"), text(body, "certificate"),
-                "certificate_revocation", call.userId, Map.of("serial", serial), Instant.now());
+        var signed = signedActions.verify(
+            text(body, "statement"),
+            text(body, "signature"),
+            text(body, "certificate"),
+            "certificate_revocation",
+            call.userId,
+            Map.of("serial", serial),
+            Instant.now()
+        );
         db.transaction(connection -> {
-            call.detail.put("signedAction", signedActions.record(connection, signed, null, null).toString());
-            int added = Database.update(connection, """
-                    INSERT INTO revoked_certs (serial, revoked_by, reason) VALUES (?, ?, ?)
-                    ON CONFLICT (serial) DO NOTHING""", serial, call.userId, reason.isEmpty() ? null : reason);
+            call.detail.put(
+                "signedAction",
+                signedActions.record(connection, signed, null, null).toString()
+            );
+            int added = Database.update(
+                connection,
+                """
+                INSERT INTO revoked_certs (serial, revoked_by, reason) VALUES (?, ?, ?)
+                ON CONFLICT (serial) DO NOTHING""",
+                serial,
+                call.userId,
+                reason.isEmpty() ? null : reason
+            );
             call.detail.put("alreadyRevoked", String.valueOf(added == 0));
             audit(connection, call, "ok");
             return null;
@@ -465,44 +703,83 @@ final class Cases {
         call.detail.put("case", number);
         UUID user = userId(body);
         call.detail.put("user", user.toString());
-        var signed = signedActions.verify(text(body, "statement"), text(body, "signature"), text(body, "certificate"),
-                "assignment_revocation", call.userId, Map.of("case", number, "user", user.toString()), Instant.now());
+        var signed = signedActions.verify(
+            text(body, "statement"),
+            text(body, "signature"),
+            text(body, "certificate"),
+            "assignment_revocation",
+            call.userId,
+            Map.of("case", number, "user", user.toString()),
+            Instant.now()
+        );
         db.transaction(connection -> {
             var found = accessibleCase(connection, call, number);
-            int removed = Database.update(connection, """
-                    UPDATE case_assignments SET revoked_at = now()
-                    WHERE case_id = ? AND user_id = ? AND revoked_at IS NULL""", found.id(), user);
+            int removed = Database.update(
+                connection,
+                """
+                UPDATE case_assignments SET revoked_at = now()
+                WHERE case_id = ? AND user_id = ? AND revoked_at IS NULL""",
+                found.id(),
+                user
+            );
             if (removed == 0) {
                 throw new Refused(404, "that user has no access to the case");
             }
-            call.detail.put("signedAction", signedActions.record(connection, signed, found.id(), null).toString());
+            call.detail.put(
+                "signedAction",
+                signedActions
+                    .record(connection, signed, found.id(), null)
+                    .toString()
+            );
             audit(connection, call, "ok");
             return null;
         });
-        call.ctx.json(Map.of("caseId", number, "userId", user, "removed", true));
+        call.ctx.json(
+            Map.of("caseId", number, "userId", user, "removed", true)
+        );
     }
 
-    private record Case(UUID id, byte[] wrappedKey, String status) { }
+    private record Case(UUID id, byte[] wrappedKey, String status) {}
 
     /**
      * The case with that number, if this user may access it. Only managers are told that a
      * case does not exist, so others cannot find out which numbers are in use.
      */
-    private Case accessibleCase(Connection connection, Call call, String number) throws SQLException {
-        var rows = Database.query(connection, "SELECT id, wrapped_key, status FROM cases WHERE number = ?", number);
+    private Case accessibleCase(
+        Connection connection,
+        Call call,
+        String number
+    ) throws SQLException {
+        var rows = Database.query(
+            connection,
+            "SELECT id, wrapped_key, status FROM cases WHERE number = ?",
+            number
+        );
         if (!rows.isEmpty()) {
             call.caseId = (UUID) rows.get(0).get("id");
         }
-        boolean allowed = call.isManager() || !rows.isEmpty() && !Database.query(connection, """
-                SELECT 1 AS found FROM case_assignments
-                WHERE case_id = ? AND user_id = ? AND revoked_at IS NULL""", call.caseId, call.userId).isEmpty();
+        boolean allowed =
+            call.isManager() ||
+            (!rows.isEmpty() &&
+                !Database.query(
+                    connection,
+                    """
+                    SELECT 1 AS found FROM case_assignments
+                    WHERE case_id = ? AND user_id = ? AND revoked_at IS NULL""",
+                    call.caseId,
+                    call.userId
+                ).isEmpty());
         if (!allowed) {
             throw new Refused(403, "no access to this case");
         }
         if (rows.isEmpty()) {
             throw new Refused(404, "no such case");
         }
-        return new Case(call.caseId, (byte[]) rows.get(0).get("wrapped_key"), (String) rows.get(0).get("status"));
+        return new Case(
+            call.caseId,
+            (byte[]) rows.get(0).get("wrapped_key"),
+            (String) rows.get(0).get("status")
+        );
     }
 
     private static JsonNode body(Call call) {
@@ -515,8 +792,15 @@ final class Cases {
 
     private static String field(JsonNode body, String name, int maxLength) {
         var value = body.path(name);
-        if (!value.isTextual() || value.asText().isBlank() || value.asText().length() > maxLength) {
-            throw new Refused(400, name + " is required, with at most " + maxLength + " characters");
+        if (
+            !value.isTextual() ||
+            value.asText().isBlank() ||
+            value.asText().length() > maxLength
+        ) {
+            throw new Refused(
+                400,
+                name + " is required, with at most " + maxLength + " characters"
+            );
         }
         return value.asText().trim();
     }
@@ -529,13 +813,19 @@ final class Cases {
 
     private static UUID userId(JsonNode body) {
         String value = field(body, "userId", 36);
-        if (!value.matches("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")) {
+        if (
+            !value.matches("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
+        ) {
             throw new Refused(400, "userId must be a user id (UUID)");
         }
         return UUID.fromString(value);
     }
 
-    private void audit(Connection connection, Call call, String outcome) throws SQLException {
+    private void audit(
+        Connection connection,
+        Call call,
+        String outcome
+    ) throws SQLException {
         var detail = new LinkedHashMap<>(call.detail);
         detail.put("outcome", outcome);
         String address = clientAddress(call.ctx);
@@ -548,21 +838,37 @@ final class Cases {
         // the trigger takes this lock too, but only after the row has its id: taking it first
         // keeps the order of the ids equal to the order of the hash chain
         Database.query(connection, "SELECT pg_advisory_xact_lock(42)");
-        Database.update(connection, """
-                INSERT INTO audit_log (user_id, case_id, evidence_id, op, source_ip, origin, token_id, detail)
-                VALUES (?, ?, ?, ?, ?::inet, ?, ?, ?::jsonb)""",
-                call.userId, call.caseId, call.evidenceId, call.operation, address, origin(address),
-                String.valueOf(call.token.getId()), json);
+        Database.update(
+            connection,
+            """
+            INSERT INTO audit_log (user_id, case_id, evidence_id, op, source_ip, origin, token_id, detail)
+            VALUES (?, ?, ?, ?, ?::inet, ?, ?, ?::jsonb)""",
+            call.userId,
+            call.caseId,
+            call.evidenceId,
+            call.operation,
+            address,
+            origin(address),
+            String.valueOf(call.token.getId()),
+            json
+        );
     }
 
     /** X-Client-Origin is only believed when the caller is the Employee UI server. */
     private static String clientAddress(Context ctx) {
-        var chain = (X509Certificate[]) ctx.req().getAttribute("jakarta.servlet.request.X509Certificate");
+        var chain = (X509Certificate[]) ctx
+            .req()
+            .getAttribute("jakarta.servlet.request.X509Certificate");
         String forwarded = ctx.header("X-Client-Origin");
         String address = ctx.ip();
-        if (forwarded != null && chain != null
-                && chain[0].getSubjectX500Principal().getName().equals(UI_SERVER)
-                && forwarded.matches("[0-9.]{7,15}|\\[?[0-9a-fA-F:.]*:[0-9a-fA-F:.]*\\]?")) {
+        if (
+            forwarded != null &&
+            chain != null &&
+            chain[0].getSubjectX500Principal().getName().equals(UI_SERVER) &&
+            forwarded.matches(
+                "[0-9.]{7,15}|\\[?[0-9a-fA-F:.]*:[0-9a-fA-F:.]*\\]?"
+            )
+        ) {
             address = forwarded;
         }
         return address.replaceAll("[\\[\\]]", "");
@@ -571,11 +877,17 @@ final class Cases {
     private static String origin(String address) {
         try {
             // loopback only happens in the local test, where everything runs on one machine
-            if (InetAddress.getByName(address).isLoopbackAddress() || address.startsWith(UI_NETWORK)) {
+            if (
+                InetAddress.getByName(address).isLoopbackAddress() ||
+                address.startsWith(UI_NETWORK)
+            ) {
                 return "internal";
             }
         } catch (IOException e) {
-            Debug.log("case-manager-server", "unreadable client address, recorded as external");
+            Debug.log(
+                "case-manager-server",
+                "unreadable client address, recorded as external"
+            );
         }
         return "external";
     }

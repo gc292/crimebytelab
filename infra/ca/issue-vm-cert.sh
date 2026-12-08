@@ -15,7 +15,10 @@ here="$(cd "$(dirname "$0")/../.." && pwd)/pki"
 ca="$here/infra-ca"
 dir="$here/vms/$name"
 
-[ -f "$ca/cert.pem" ] || { echo "run ca-init.sh first" >&2; exit 1; }
+[ -f "$ca/cert.pem" ] || {
+    echo "run ca-init.sh first" >&2
+    exit 1
+}
 
 # Separate from the TLS key, and created only once. Before the certificate check below,
 # so that it also happens for a VM that already has its certificate.
@@ -81,18 +84,18 @@ printf '%s\n' \
     "extendedKeyUsage=serverAuth,clientAuth" \
     "subjectAltName=$san" \
     "subjectKeyIdentifier=hash" \
-    "authorityKeyIdentifier=keyid" > "$dir/ext.cnf"
+    "authorityKeyIdentifier=keyid" >"$dir/ext.cnf"
 openssl x509 -req -in "$dir/csr.pem" -CA "$ca/cert.pem" -CAkey "$ca/key.pem" -CAcreateserial \
     -days 365 -sha256 -extfile "$dir/ext.cnf" -out "$dir/cert.pem" 2>/dev/null
 
 # Java stores: keystore (own key + certificate) and truststore (Infra CA), same random password
 pass=$(openssl rand -hex 16)
-echo "KEYSTORE_PASSWORD=$pass" > "$dir/keystore.env"
+echo "KEYSTORE_PASSWORD=$pass" >"$dir/keystore.env"
 openssl pkcs12 -export -inkey "$dir/key.pem" -in "$dir/cert.pem" -certfile "$ca/cert.pem" \
     -name "$name" -passout "pass:$pass" -out "$dir/keystore.p12"
 rm -f "$dir/truststore.p12"
 keytool -importcert -noprompt -alias infra-ca -file "$ca/cert.pem" \
     -keystore "$dir/truststore.p12" -storetype PKCS12 -storepass "$pass" >/dev/null
 
-echo "$san" > "$dir/san.txt"
+echo "$san" >"$dir/san.txt"
 echo "issued $name"

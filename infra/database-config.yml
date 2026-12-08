@@ -1,0 +1,3 @@
+case_database:
+  name: cases
+  role: case_manager

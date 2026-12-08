@@ -28,14 +28,22 @@ final class Database {
 
     static Database fromEnvironment() {
         var env = System.getenv();
-        String ca = env.getOrDefault("TLS_DIR", "/etc/crimebytelab/tls") + "/infra-ca.pem";
+        String ca =
+            env.getOrDefault("TLS_DIR", "/etc/crimebytelab/tls") +
+            "/infra-ca.pem";
         String password = env.get("DB_PASSWORD");
         if (password == null) {
             throw new IllegalStateException("DB_PASSWORD is not set");
         }
-        return new Database(env.getOrDefault("DB_URL",
-                "jdbc:postgresql://10.10.50.22:5432/cases?sslmode=verify-full&sslrootcert=" + ca),
-                env.getOrDefault("DB_USER", "case_manager"), password);
+        return new Database(
+            env.getOrDefault(
+                "DB_URL",
+                "jdbc:postgresql://10.10.50.22:5432/cases?sslmode=verify-full&sslrootcert=" +
+                    ca
+            ),
+            env.getOrDefault("DB_USER", "case_manager"),
+            password
+        );
     }
 
     interface Work<T> {
@@ -44,7 +52,9 @@ final class Database {
 
     /** All or nothing: any exception rolls the work back. */
     <T> T transaction(Work<T> work) throws SQLException {
-        try (var connection = DriverManager.getConnection(url, user, password)) {
+        try (
+            var connection = DriverManager.getConnection(url, user, password)
+        ) {
             connection.setAutoCommit(false);
             // closing without a commit rolls back
             T result = work.run(connection);
@@ -54,16 +64,27 @@ final class Database {
     }
 
     /** Rows as column name to value; times as ISO-8601 text. */
-    static List<Map<String, Object>> query(Connection connection, String sql, Object... values) throws SQLException {
-        try (var statement = prepare(connection, sql, values); var result = statement.executeQuery()) {
+    static List<Map<String, Object>> query(
+        Connection connection,
+        String sql,
+        Object... values
+    ) throws SQLException {
+        try (
+            var statement = prepare(connection, sql, values);
+            var result = statement.executeQuery()
+        ) {
             var columns = result.getMetaData();
             var rows = new ArrayList<Map<String, Object>>();
             while (result.next()) {
                 var row = new LinkedHashMap<String, Object>();
                 for (int i = 1; i <= columns.getColumnCount(); i++) {
                     Object value = result.getObject(i);
-                    row.put(columns.getColumnLabel(i),
-                            value instanceof Timestamp time ? time.toInstant().toString() : value);
+                    row.put(
+                        columns.getColumnLabel(i),
+                        value instanceof Timestamp time
+                            ? time.toInstant().toString()
+                            : value
+                    );
                 }
                 rows.add(row);
             }
@@ -71,13 +92,21 @@ final class Database {
         }
     }
 
-    static int update(Connection connection, String sql, Object... values) throws SQLException {
+    static int update(
+        Connection connection,
+        String sql,
+        Object... values
+    ) throws SQLException {
         try (var statement = prepare(connection, sql, values)) {
             return statement.executeUpdate();
         }
     }
 
-    private static PreparedStatement prepare(Connection connection, String sql, Object[] values) throws SQLException {
+    private static PreparedStatement prepare(
+        Connection connection,
+        String sql,
+        Object[] values
+    ) throws SQLException {
         var statement = connection.prepareStatement(sql);
         for (int i = 0; i < values.length; i++) {
             statement.setObject(i + 1, values[i]);

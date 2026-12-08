@@ -44,24 +44,64 @@ public final class StatementVerifier {
     public static final Duration FRESHNESS = Duration.ofMinutes(5);
     private static final int MIN_RSA_BITS = 2048;
 
-    private static final List<String> ON_A_USER = List.of("action", "user", "signer", "time", "nonce");
+    private static final List<String> ON_A_USER = List.of(
+        "action",
+        "user",
+        "signer",
+        "time",
+        "nonce"
+    );
     /** The fields of each action, in the order they are written. A login has no nonce of its own: the server's is the nonce. */
     private static final Map<String, List<String>> FIELDS = Map.of(
-            "case_assignment", List.of("action", "case", "user", "signer", "time", "nonce"),
-            "assignment_revocation", List.of("action", "case", "user", "signer", "time", "nonce"),
-            "evidence_transfer", List.of("action", "case", "name", "size", "sha256", "signer", "time", "nonce"),
-            "evidence_download", List.of("action", "case", "evidence", "signer", "time", "nonce"),
-            "certificate_revocation", List.of("action", "serial", "signer", "time", "nonce"),
-            "account_disable", ON_A_USER,
-            "account_enable", ON_A_USER,
-            "login", List.of("action", "server", "server_nonce", "client_nonce", "signer", "time"));
+        "case_assignment",
+        List.of("action", "case", "user", "signer", "time", "nonce"),
+        "assignment_revocation",
+        List.of("action", "case", "user", "signer", "time", "nonce"),
+        "evidence_transfer",
+        List.of(
+            "action",
+            "case",
+            "name",
+            "size",
+            "sha256",
+            "signer",
+            "time",
+            "nonce"
+        ),
+        "evidence_download",
+        List.of("action", "case", "evidence", "signer", "time", "nonce"),
+        "certificate_revocation",
+        List.of("action", "serial", "signer", "time", "nonce"),
+        "account_disable",
+        ON_A_USER,
+        "account_enable",
+        ON_A_USER,
+        "login",
+        List.of(
+            "action",
+            "server",
+            "server_nonce",
+            "client_nonce",
+            "signer",
+            "time"
+        )
+    );
 
     /** A statement that passed every check that needs no stored state. */
-    public record Verified(String action, Map<String, String> fields, byte[] statement, byte[] signature,
-                           X509Certificate certificate, byte[] nonce, UUID signer, Instant signedAt) { }
+    public record Verified(
+        String action,
+        Map<String, String> fields,
+        byte[] statement,
+        byte[] signature,
+        X509Certificate certificate,
+        byte[] nonce,
+        UUID signer,
+        Instant signedAt
+    ) {}
 
     /** A refusal, with the status and the short message the caller may see. */
     public static final class Rejected extends RuntimeException {
+
         private final int status;
 
         public Rejected(int status, String message) {
@@ -84,13 +124,22 @@ public final class StatementVerifier {
     public static StatementVerifier fromEnvironment() {
         var env = System.getenv();
         Path file = env.containsKey("EMPLOYEE_CA_FILE")
-                ? Path.of(env.get("EMPLOYEE_CA_FILE"))
-                : Path.of(env.getOrDefault("TLS_DIR", "/etc/crimebytelab/tls"), "employee-ca.pem");
+            ? Path.of(env.get("EMPLOYEE_CA_FILE"))
+            : Path.of(
+                  env.getOrDefault("TLS_DIR", "/etc/crimebytelab/tls"),
+                  "employee-ca.pem"
+              );
         try (var in = Files.newInputStream(file)) {
             return new StatementVerifier(
-                    (X509Certificate) CertificateFactory.getInstance("X.509").generateCertificate(in));
+                (X509Certificate) CertificateFactory.getInstance(
+                    "X.509"
+                ).generateCertificate(in)
+            );
         } catch (IOException | GeneralSecurityException e) {
-            throw new IllegalStateException("Cannot read the Employee CA certificate " + file, e);
+            throw new IllegalStateException(
+                "Cannot read the Employee CA certificate " + file,
+                e
+            );
         }
     }
 
@@ -99,8 +148,15 @@ public final class StatementVerifier {
      * @param expected     the fields that the request itself implies, which the statement must repeat exactly,
      *                     so that a signature cannot be reused for another request
      */
-    public Verified verify(String statementBase64, String signatureBase64, String certificateBase64, String action,
-                           UUID signerMustBe, Map<String, String> expected, Instant now) {
+    public Verified verify(
+        String statementBase64,
+        String signatureBase64,
+        String certificateBase64,
+        String action,
+        UUID signerMustBe,
+        Map<String, String> expected,
+        Instant now
+    ) {
         byte[] statement = decode(statementBase64, "statement");
         byte[] signature = decode(signatureBase64, "signature");
         byte[] der = decode(certificateBase64, "certificate");
@@ -108,12 +164,20 @@ public final class StatementVerifier {
         var fields = parse(statement, action);
         for (var entry : expected.entrySet()) {
             if (!entry.getValue().equals(fields.get(entry.getKey()))) {
-                throw new Rejected(400, "the signed statement does not match the request (" + entry.getKey() + ")");
+                throw new Rejected(
+                    400,
+                    "the signed statement does not match the request (" +
+                        entry.getKey() +
+                        ")"
+                );
             }
         }
         UUID signer = uuid(fields.get("signer"), "signer");
         if (!signer.equals(signerMustBe)) {
-            throw new Rejected(403, "the statement is not signed by the right user");
+            throw new Rejected(
+                403,
+                "the statement is not signed by the right user"
+            );
         }
         Instant signedAt = instant(fields.get("time"));
         if (Duration.between(signedAt, now).abs().compareTo(FRESHNESS) > 0) {
@@ -123,7 +187,10 @@ public final class StatementVerifier {
         if (fields.containsKey("nonce")) {
             String nonceHex = fields.get("nonce");
             if (!nonceHex.matches("[0-9a-f]{32}")) {
-                throw new Rejected(400, "the nonce must be 32 lower-case hex digits");
+                throw new Rejected(
+                    400,
+                    "the nonce must be 32 lower-case hex digits"
+                );
             }
             nonce = HexFormat.of().parseHex(nonceHex);
         }
@@ -139,7 +206,16 @@ public final class StatementVerifier {
         } catch (GeneralSecurityException e) {
             throw new Rejected(403, "the signature is not valid");
         }
-        return new Verified(action, fields, statement, signature, certificate, nonce, signer, signedAt);
+        return new Verified(
+            action,
+            fields,
+            statement,
+            signature,
+            certificate,
+            nonce,
+            signer,
+            signedAt
+        );
     }
 
     /** The serial of a certificate as the revocation lists write it: lower-case hex, no leading zeros. */
@@ -151,23 +227,44 @@ public final class StatementVerifier {
 
     private static Map<String, String> parse(byte[] statement, String action) {
         String text = new String(statement, StandardCharsets.UTF_8);
-        if (!Arrays.equals(text.getBytes(StandardCharsets.UTF_8), statement) || text.indexOf('\r') >= 0) {
+        if (
+            !Arrays.equals(text.getBytes(StandardCharsets.UTF_8), statement) ||
+            text.indexOf('\r') >= 0
+        ) {
             throw new Rejected(400, "the signed statement is not valid text");
         }
         String[] lines = text.split("\n", -1);
         if (lines.length < 2 || !HEADER.equals(lines[0])) {
-            throw new Rejected(400, "the signed statement does not start with " + HEADER);
+            throw new Rejected(
+                400,
+                "the signed statement does not start with " + HEADER
+            );
         }
         var fields = new LinkedHashMap<String, String>();
         for (int i = 1; i < lines.length; i++) {
             int equals = lines[i].indexOf('=');
-            if (equals < 1 || fields.put(lines[i].substring(0, equals), lines[i].substring(equals + 1)) != null) {
-                throw new Rejected(400, "the signed statement has a malformed or repeated line");
+            if (
+                equals < 1 ||
+                fields.put(
+                    lines[i].substring(0, equals),
+                    lines[i].substring(equals + 1)
+                ) != null
+            ) {
+                throw new Rejected(
+                    400,
+                    "the signed statement has a malformed or repeated line"
+                );
             }
         }
-        if (!FIELDS.containsKey(action) || !action.equals(fields.get("action"))
-                || !List.copyOf(fields.keySet()).equals(FIELDS.get(action))) {
-            throw new Rejected(400, "the signed statement is not a " + action + " statement");
+        if (
+            !FIELDS.containsKey(action) ||
+            !action.equals(fields.get("action")) ||
+            !List.copyOf(fields.keySet()).equals(FIELDS.get(action))
+        ) {
+            throw new Rejected(
+                400,
+                "the signed statement is not a " + action + " statement"
+            );
         }
         return fields;
     }
@@ -175,8 +272,9 @@ public final class StatementVerifier {
     private X509Certificate certificate(byte[] der, UUID signer, Instant now) {
         X509Certificate certificate;
         try {
-            certificate = (X509Certificate) CertificateFactory.getInstance("X.509")
-                    .generateCertificate(new ByteArrayInputStream(der));
+            certificate = (X509Certificate) CertificateFactory.getInstance(
+                "X.509"
+            ).generateCertificate(new ByteArrayInputStream(der));
         } catch (GeneralSecurityException e) {
             throw new Rejected(400, "the certificate cannot be read");
         }
@@ -184,14 +282,29 @@ public final class StatementVerifier {
             certificate.checkValidity(Date.from(now));
             certificate.verify(employeeCa.getPublicKey());
         } catch (GeneralSecurityException e) {
-            throw new Rejected(403, "the certificate is not valid or was not issued by the Employee CA");
+            throw new Rejected(
+                403,
+                "the certificate is not valid or was not issued by the Employee CA"
+            );
         }
-        boolean forSigning = certificate.getKeyUsage() != null && certificate.getKeyUsage()[0];
-        if (!certificate.getIssuerX500Principal().equals(employeeCa.getSubjectX500Principal())
-                || certificate.getBasicConstraints() != -1 || !forSigning) {
-            throw new Rejected(403, "the certificate is not an employee's signing certificate");
+        boolean forSigning =
+            certificate.getKeyUsage() != null && certificate.getKeyUsage()[0];
+        if (
+            !certificate
+                .getIssuerX500Principal()
+                .equals(employeeCa.getSubjectX500Principal()) ||
+            certificate.getBasicConstraints() != -1 ||
+            !forSigning
+        ) {
+            throw new Rejected(
+                403,
+                "the certificate is not an employee's signing certificate"
+            );
         }
-        if (!(certificate.getPublicKey() instanceof RSAPublicKey key) || key.getModulus().bitLength() < MIN_RSA_BITS) {
+        if (
+            !(certificate.getPublicKey() instanceof RSAPublicKey key) ||
+            key.getModulus().bitLength() < MIN_RSA_BITS
+        ) {
             throw new Rejected(403, "the certificate's key is too weak");
         }
         if (!signer.toString().equals(commonName(certificate))) {
@@ -202,7 +315,9 @@ public final class StatementVerifier {
 
     private static String commonName(X509Certificate certificate) {
         try {
-            for (Rdn rdn : new LdapName(certificate.getSubjectX500Principal().getName()).getRdns()) {
+            for (Rdn rdn : new LdapName(
+                certificate.getSubjectX500Principal().getName()
+            ).getRdns()) {
                 if ("CN".equalsIgnoreCase(rdn.getType())) {
                     return String.valueOf(rdn.getValue());
                 }
@@ -215,7 +330,10 @@ public final class StatementVerifier {
 
     private static byte[] decode(String base64, String what) {
         if (base64 == null || base64.isBlank()) {
-            throw new Rejected(400, "this action must be signed: statement, signature and certificate are required");
+            throw new Rejected(
+                400,
+                "this action must be signed: statement, signature and certificate are required"
+            );
         }
         try {
             return Base64.getDecoder().decode(base64.strip());
@@ -228,7 +346,10 @@ public final class StatementVerifier {
         try {
             return UUID.fromString(value);
         } catch (IllegalArgumentException | NullPointerException e) {
-            throw new Rejected(400, "the " + what + " in the statement is not a user id");
+            throw new Rejected(
+                400,
+                "the " + what + " in the statement is not a user id"
+            );
         }
     }
 

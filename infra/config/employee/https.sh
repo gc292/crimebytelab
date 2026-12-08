@@ -14,7 +14,10 @@ employee_home=$(getent passwd "$SUDO_USER" | cut -d: -f6)
 tls_dir="$employee_home/tls"
 ca_file="$employee_home/crimebytelab-infra-ca.crt"
 for file in "$tls_dir/employee.key" "$tls_dir/employee.crt" "$ca_file"; do
-    test -s "$file" || { printf 'Required file is missing or empty: %s\n' "$file" >&2; exit 1; }
+    test -s "$file" || {
+        printf 'Required file is missing or empty: %s\n' "$file" >&2
+        exit 1
+    }
 done
 openssl verify -CAfile "$ca_file" -purpose sslclient "$tls_dir/employee.crt"
 key_public=$(openssl pkey -in "$tls_dir/employee.key" -pubout 2>/dev/null)
@@ -42,7 +45,7 @@ if ! awk '
     {for (i = 2; i <= NF; i++) if ($i == "ui.crimebytelab.test") found = 1}
     END {exit !found}
 ' /etc/hosts; then
-    printf '\n10.10.90.1 ui.crimebytelab.test\n' >> /etc/hosts
+    printf '\n10.10.90.1 ui.crimebytelab.test\n' >>/etc/hosts
 fi
 chmod 600 "$tls_dir/employee.key"
 

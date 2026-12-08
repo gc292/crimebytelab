@@ -33,46 +33,82 @@ final class ServerClient {
     private final URI server;
     private final TrustManagerFactory trust;
 
-    private ServerClient(HttpClient http, URI server, TrustManagerFactory trust) {
+    private ServerClient(
+        HttpClient http,
+        URI server,
+        TrustManagerFactory trust
+    ) {
         this.trust = trust;
         this.http = http;
         this.server = server;
     }
 
-    static ServerClient fromEnvironment() throws IOException, GeneralSecurityException {
+    static ServerClient fromEnvironment()
+        throws IOException, GeneralSecurityException
+    {
         var env = System.getenv();
-        Path dir = Path.of(env.getOrDefault("TLS_DIR", System.getProperty("user.home") + "/tls"));
+        Path dir = Path.of(
+            env.getOrDefault(
+                "TLS_DIR",
+                System.getProperty("user.home") + "/tls"
+            )
+        );
         char[] password = password(env.get("KEYSTORE_PASSWORD"));
 
         var keyStore = load(dir.resolve("keystore.p12"), password);
         if (DEBUG) {
-            var own = (X509Certificate) keyStore.getCertificate(keyStore.aliases().nextElement());
-            trace("my certificate, offered to the server: " + own.getSubjectX500Principal().getName());
+            var own = (X509Certificate) keyStore.getCertificate(
+                keyStore.aliases().nextElement()
+            );
+            trace(
+                "my certificate, offered to the server: " +
+                    own.getSubjectX500Principal().getName()
+            );
         }
-        var keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+        var keys = KeyManagerFactory.getInstance(
+            KeyManagerFactory.getDefaultAlgorithm()
+        );
         keys.init(keyStore, password);
-        var trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        var trust = TrustManagerFactory.getInstance(
+            TrustManagerFactory.getDefaultAlgorithm()
+        );
         trust.init(load(dir.resolve("truststore.p12"), password));
 
         var context = SSLContext.getInstance("TLS");
         context.init(keys.getKeyManagers(), trust.getTrustManagers(), null);
 
         var http = HttpClient.newBuilder()
-                .sslContext(context)
-                .cookieHandler(new CookieManager()) // keeps the session cookie, in memory only
-                .connectTimeout(Duration.ofSeconds(5))
-                .build();
-        return new ServerClient(http,
-                URI.create(env.getOrDefault("SERVER_URL", "https://ui.crimebytelab.test")), trust);
+            .sslContext(context)
+            .cookieHandler(new CookieManager()) // keeps the session cookie, in memory only
+            .connectTimeout(Duration.ofSeconds(5))
+            .build();
+        return new ServerClient(
+            http,
+            URI.create(
+                env.getOrDefault("SERVER_URL", "https://ui.crimebytelab.test")
+            ),
+            trust
+        );
     }
 
-    HttpResponse<String> get(String path) throws IOException, InterruptedException {
-        var request = HttpRequest.newBuilder(server.resolve(path)).timeout(Duration.ofSeconds(10));
+    HttpResponse<String> get(String path)
+        throws IOException, InterruptedException
+    {
+        var request = HttpRequest.newBuilder(server.resolve(path)).timeout(
+            Duration.ofSeconds(10)
+        );
         return send(request.build());
     }
 
-    HttpResponse<String> postJson(String path, String json) throws IOException, InterruptedException {
-        return post(path, HttpRequest.BodyPublishers.ofString(json), "application/json", Duration.ofSeconds(10));
+    HttpResponse<String> postJson(String path, String json)
+        throws IOException, InterruptedException
+    {
+        return post(
+            path,
+            HttpRequest.BodyPublishers.ofString(json),
+            "application/json",
+            Duration.ofSeconds(10)
+        );
     }
 
     /** The file name as the server will see it; also what the signed statement names. */
@@ -81,42 +117,75 @@ final class ServerClient {
     }
 
     /** multipart/form-data: the text fields, then the file (streamed) in the part "file". */
-    HttpResponse<String> postFile(String path, Map<String, String> fields, Path file)
-            throws IOException, InterruptedException {
+    HttpResponse<String> postFile(
+        String path,
+        Map<String, String> fields,
+        Path file
+    ) throws IOException, InterruptedException {
         String boundary = UUID.randomUUID().toString();
         var head = new StringBuilder();
-        fields.forEach((name, value) -> head.append("--").append(boundary)
-                .append("\r\nContent-Disposition: form-data; name=\"").append(name)
-                .append("\"\r\n\r\n").append(value).append("\r\n"));
+        fields.forEach((name, value) ->
+            head
+                .append("--")
+                .append(boundary)
+                .append("\r\nContent-Disposition: form-data; name=\"")
+                .append(name)
+                .append("\"\r\n\r\n")
+                .append(value)
+                .append("\r\n")
+        );
         // quotes and line breaks would break out of the part header
         String filename = partName(file);
-        head.append("--").append(boundary)
-                .append("\r\nContent-Disposition: form-data; name=\"file\"; filename=\"").append(filename)
-                .append("\"\r\nContent-Type: application/octet-stream\r\n\r\n");
+        head.append("--")
+            .append(boundary)
+            .append(
+                "\r\nContent-Disposition: form-data; name=\"file\"; filename=\""
+            )
+            .append(filename)
+            .append("\"\r\nContent-Type: application/octet-stream\r\n\r\n");
         var body = HttpRequest.BodyPublishers.concat(
-                HttpRequest.BodyPublishers.ofString(head.toString()),
-                HttpRequest.BodyPublishers.ofFile(file),
-                HttpRequest.BodyPublishers.ofString("\r\n--" + boundary + "--\r\n"));
+            HttpRequest.BodyPublishers.ofString(head.toString()),
+            HttpRequest.BodyPublishers.ofFile(file),
+            HttpRequest.BodyPublishers.ofString("\r\n--" + boundary + "--\r\n")
+        );
         // a large file needs time to go up and to be encrypted and stored
-        return post(path, body, "multipart/form-data; boundary=" + boundary, Duration.ofMinutes(5));
+        return post(
+            path,
+            body,
+            "multipart/form-data; boundary=" + boundary,
+            Duration.ofMinutes(5)
+        );
     }
 
-    private HttpResponse<String> post(String path, HttpRequest.BodyPublisher body, String contentType, Duration timeout)
-            throws IOException, InterruptedException {
+    private HttpResponse<String> post(
+        String path,
+        HttpRequest.BodyPublisher body,
+        String contentType,
+        Duration timeout
+    ) throws IOException, InterruptedException {
         var request = HttpRequest.newBuilder(server.resolve(path))
-                .timeout(timeout)
-                .header("Content-Type", contentType)
-                .POST(body);
+            .timeout(timeout)
+            .header("Content-Type", contentType)
+            .POST(body);
         return send(request.build());
     }
 
     /** Connects without a client certificate. The server must refuse. */
-    void tryWithoutCertificate() throws IOException, GeneralSecurityException, InterruptedException {
+    void tryWithoutCertificate()
+        throws IOException, GeneralSecurityException, InterruptedException
+    {
         var context = SSLContext.getInstance("TLS");
         context.init(null, trust.getTrustManagers(), null);
-        try (var anonymous = HttpClient.newBuilder().sslContext(context).build()) {
-            var request = HttpRequest.newBuilder(server.resolve("/health")).timeout(Duration.ofSeconds(10));
-            var response = anonymous.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        try (
+            var anonymous = HttpClient.newBuilder().sslContext(context).build()
+        ) {
+            var request = HttpRequest.newBuilder(
+                server.resolve("/health")
+            ).timeout(Duration.ofSeconds(10));
+            var response = anonymous.send(
+                request.build(),
+                HttpResponse.BodyHandlers.ofString()
+            );
             System.out.println("NOT refused: " + response.statusCode());
         } catch (IOException e) {
             System.out.println("Refused, as expected: " + e.getMessage());
@@ -124,33 +193,51 @@ final class ServerClient {
     }
 
     /** Like {@link #postJson}, but the answer is kept as bytes: for a file. */
-    HttpResponse<byte[]> postJsonForBytes(String path, String json) throws IOException, InterruptedException {
+    HttpResponse<byte[]> postJsonForBytes(String path, String json)
+        throws IOException, InterruptedException
+    {
         var request = HttpRequest.newBuilder(server.resolve(path))
-                .timeout(Duration.ofMinutes(5))
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(json))
-                .build();
+            .timeout(Duration.ofMinutes(5))
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(json))
+            .build();
         return http.send(request, HttpResponse.BodyHandlers.ofByteArray());
     }
 
-    private HttpResponse<String> send(HttpRequest request) throws IOException, InterruptedException {
+    private HttpResponse<String> send(HttpRequest request)
+        throws IOException, InterruptedException
+    {
         // read before sending: the answer may replace the cookie
         String cookie = DEBUG ? storedCookie() : null;
         var response = http.send(request, HttpResponse.BodyHandlers.ofString());
         if (DEBUG) {
-            var certificate = (X509Certificate) response.sslSession().orElseThrow().getPeerCertificates()[0];
+            var certificate = (X509Certificate) response
+                .sslSession()
+                .orElseThrow()
+                .getPeerCertificates()[0];
             trace(request.method() + " " + request.uri().getPath());
-            trace("server certificate verified: " + certificate.getSubjectX500Principal().getName());
+            trace(
+                "server certificate verified: " +
+                    certificate.getSubjectX500Principal().getName()
+            );
             trace("cookie sent: " + cookie);
-            response.headers().firstValue("Set-Cookie")
-                    .ifPresent(value -> trace("cookie received: " + shorten(value)));
+            response
+                .headers()
+                .firstValue("Set-Cookie")
+                .ifPresent(value ->
+                    trace("cookie received: " + shorten(value))
+                );
         }
         return response;
     }
 
     private String storedCookie() {
-        var cookies = ((CookieManager) http.cookieHandler().orElseThrow()).getCookieStore().getCookies();
-        return cookies.isEmpty() ? "(none)" : shorten(cookies.get(0).toString());
+        var cookies = ((CookieManager) http.cookieHandler().orElseThrow())
+            .getCookieStore()
+            .getCookies();
+        return cookies.isEmpty()
+            ? "(none)"
+            : shorten(cookies.get(0).toString());
     }
 
     /** Cuts the cookie value, keeping its name and attributes. */
@@ -167,14 +254,19 @@ final class ServerClient {
             return fromEnvironment.toCharArray();
         }
         var console = System.console();
-        char[] typed = console == null ? null : console.readPassword("Keystore password: ");
+        char[] typed =
+            console == null
+                ? null
+                : console.readPassword("Keystore password: ");
         if (typed == null) {
             throw new IOException("Set KEYSTORE_PASSWORD or run in a terminal");
         }
         return typed;
     }
 
-    private static KeyStore load(Path file, char[] password) throws IOException, GeneralSecurityException {
+    private static KeyStore load(Path file, char[] password)
+        throws IOException, GeneralSecurityException
+    {
         var store = KeyStore.getInstance("PKCS12");
         try (InputStream in = Files.newInputStream(file)) {
             store.load(in, password);

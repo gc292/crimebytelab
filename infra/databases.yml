@@ -3,7 +3,7 @@
 # `make deps`. Every task can be repeated.
 #
 # Where things come from:
-#   - the one machine that may connect, and the addresses: the flow to port 5432 in topology.yml
+#   - the one machine that may connect, and the addresses: the Case Manager and database interfaces in topology.yml
 #   - the TLS key and certificate of the machine: pki/vms/<machine>/ (made by `make pki`)
 #   - the password of the application role: generated once into pki/secrets/ (ignored by Git);
 #     the application machine will read it from there when it is provisioned
@@ -12,6 +12,7 @@
   become: true
   vars_files:
     - topology.yml
+    - database-config.yml
   vars:
     # Without the `acl` package, Ansible cannot hand temporary files to the postgres user.
     # Pipelining sends the module over SSH instead, so no file is needed.
@@ -19,13 +20,10 @@
     pg_version: 16
     pg_dir: "/etc/postgresql/{{ pg_version }}/main"
     pki_dir: "{{ playbook_dir }}/../pki"
-    db: "{{ machines[inventory_hostname].database.name }}"
-    role: "{{ machines[inventory_hostname].database.role }}"
-    # The one machine that may connect is the one with a flow to port 5432; the database listens only
-    # on its own address.
-    flow: "{{ flows | selectattr('to', 'equalto', inventory_hostname) | selectattr('port', 'equalto', 5432) | first }}"
-    listen_ip: "{{ machines[inventory_hostname].interfaces[flow.to_net] }}"
-    client_ip: "{{ machines[flow.from].interfaces[flow.from_net] }}"
+    db: "{{ case_database.name }}"
+    role: "{{ case_database.role }}"
+    listen_ip: "{{ machines[inventory_hostname].interfaces['cases'] }}"
+    client_ip: "{{ machines['case-manager-server'].interfaces['cases'] }}"
     password: "{{ lookup('ansible.builtin.password', pki_dir ~ '/secrets/' ~ role ~ '.password length=32 chars=ascii_letters,digits') }}"
     work_dir: /var/lib/postgresql/crimebytelab
 

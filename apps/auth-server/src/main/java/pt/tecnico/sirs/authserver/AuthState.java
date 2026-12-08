@@ -2,7 +2,6 @@ package pt.tecnico.sirs.authserver;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -30,13 +29,23 @@ final class AuthState {
     }
 
     static AuthState fromEnvironment() {
-        var state = new AuthState(Path.of(System.getenv()
-                .getOrDefault("AUTH_STATE_FILE", "/var/lib/crimebytelab/auth-state.json")));
+        var state = new AuthState(
+            Path.of(
+                System.getenv().getOrDefault(
+                    "AUTH_STATE_FILE",
+                    "/var/lib/crimebytelab/auth-state.json"
+                )
+            )
+        );
         try {
             if (Files.isRegularFile(state.file)) {
                 JsonNode json = JSON.readTree(Files.readAllBytes(state.file));
-                json.path("disabled").forEach(id -> state.disabled.add(id.asText()));
-                json.path("revoked").forEach(serial -> state.revoked.add(serial.asText()));
+                json.path("disabled").forEach(id ->
+                    state.disabled.add(id.asText())
+                );
+                json.path("revoked").forEach(serial ->
+                    state.revoked.add(serial.asText())
+                );
             }
         } catch (IOException e) {
             // starting with an empty list would silently un-revoke everything
@@ -54,8 +63,13 @@ final class AuthState {
     }
 
     /** Returns whether anything changed. */
-    synchronized boolean setDisabled(String userId, boolean value) throws IOException {
-        boolean changed = value ? disabled.add(userId) : disabled.remove(userId);
+    synchronized boolean setDisabled(
+        String userId,
+        boolean value
+    ) throws IOException {
+        boolean changed = value
+            ? disabled.add(userId)
+            : disabled.remove(userId);
         if (changed) {
             save();
         }
@@ -73,10 +87,24 @@ final class AuthState {
 
     private void save() throws IOException {
         Files.createDirectories(file.toAbsolutePath().getParent());
-        Path temporary = Files.createTempFile(file.toAbsolutePath().getParent(), "auth-state", ".tmp");
+        Path temporary = Files.createTempFile(
+            file.toAbsolutePath().getParent(),
+            "auth-state",
+            ".tmp"
+        );
         try {
-            Files.write(temporary, JSON.writeValueAsBytes(Map.of("disabled", disabled, "revoked", revoked)));
-            Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            Files.write(
+                temporary,
+                JSON.writeValueAsBytes(
+                    Map.of("disabled", disabled, "revoked", revoked)
+                )
+            );
+            Files.move(
+                temporary,
+                file,
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE
+            );
         } finally {
             Files.deleteIfExists(temporary);
         }

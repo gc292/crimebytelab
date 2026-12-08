@@ -1,16 +1,16 @@
 # Key Vault
 
-A small stand-in for a key management service such as HashiCorp Vault. It holds one key-encryption key (KEK), which never leaves it, and wraps and unwraps data keys (DEKs) with AES-256 Key Wrap (RFC 3394). It stores no data keys: the caller keeps the wrapped form.
+A small stand-in for a key management service such as HashiCorp Vault. It holds one key-encryption key (KEK), which the running service never returns, and wraps and unwraps data keys (DEKs) with AES-256 Key Wrap (RFC 3394). It stores no data keys: the caller keeps the wrapped form.
 
 ## API
 
 All requests use mutual TLS. `wrap` and `unwrap` accept only the certificate of `case-manager-server`.
 
-| Request | Body | Answer |
-|---|---|---|
-| `GET /health` | | status |
-| `POST /wrap` | `{"dek": "<32 bytes, base64>"}` | `{"wrappedDek": "<40 bytes, base64>"}` |
-| `POST /unwrap` | `{"wrappedDek": "<40 bytes, base64>"}` | `{"dek": "<32 bytes, base64>"}` |
+| Request        | Body                                   | Answer                                 |
+| -------------- | -------------------------------------- | -------------------------------------- |
+| `GET /health`  |                                        | status                                 |
+| `POST /wrap`   | `{"dek": "<32 bytes, base64>"}`        | `{"wrappedDek": "<40 bytes, base64>"}` |
+| `POST /unwrap` | `{"wrappedDek": "<40 bytes, base64>"}` | `{"dek": "<32 bytes, base64>"}`        |
 
 `400` means a bad or altered value, `403` another caller.
 
@@ -30,7 +30,7 @@ curl --cacert pki/infra-ca/cert.pem --cert pki/vms/case-manager-server/cert.pem 
 
 ## Current limitations
 
-- The Case Manager does not call the vault yet.
+- The Case Manager calls the vault to wrap and unwrap case keys. This integration is implemented; deployment across the VMs still needs validation.
 - A wrapped key is not tied to a case, so it unwraps whatever case it is stored in.
 - The KEK is a file on disk, is created on the host before being copied, and there is no rotation.
-- On the VM, the service is not started automatically and `BIND` must be set to `10.10.50.32`.
+- `infra/servers.yml` prepares `BIND=10.10.50.32` and `PORT=443`, but does not install or start the Vault application service.

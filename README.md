@@ -2,12 +2,12 @@
 
 ## Contents
 
-This repository contains documentation and source code for the *Network and Computer Security (SIRS)* project.
+This repository contains documentation and source code for the _Network and Computer Security (SIRS)_ project.
 
-See [REPORT](REPORT.md) for design and prototype descriptions.  
+See [REPORT](REPORT.md) for design and prototype descriptions.\
 This README explains how to install, run, and demonstrate the prototype.
 
-*(adapt all of the following to your project)*
+_(adapt all of the following to your project)_
 
 ## Repository layout
 
@@ -29,7 +29,7 @@ Run commands from the project root.
 - OpenSSL 1.1.1 or newer
 - Python 3 with PyYAML (used by `make pki`)
 - Vagrant, Ansible and Make
-- 5 GiB of guest RAM (2 GiB for Employee, 512 MiB for each server), plus hypervisor overhead
+- 6 GiB of guest RAM (2 GiB for Employee, 1 GiB each for UI and Case Manager, 512 MiB for each of the other four VMs), plus hypervisor overhead
 
 On Ubuntu, Vagrant is installed from [HashiCorp's repository](https://developer.hashicorp.com/vagrant/install):
 
@@ -43,15 +43,15 @@ sudo apt update && sudo apt install vagrant ansible
 
 ### Machines
 
-| Machine | Application network addresses |
-|---|---|
-| `employee` | external `10.10.10.10` |
-| `employee-ui-server` | external `10.10.10.11`, ui `10.10.20.11` |
-| `internal-firewall` | ui `10.10.20.254`, auth `10.10.40.254`, cases `10.10.50.254` |
-| `auth-server` | auth `10.10.40.11` |
-| `case-manager-server` | cases `10.10.50.12` |
-| `case-manager-database` | cases `10.10.50.22` |
-| `key-vault` | cases `10.10.50.32` |
+| Machine                 | Application network addresses                                |
+| ----------------------- | ------------------------------------------------------------ |
+| `employee`              | external `10.10.10.10`                                       |
+| `employee-ui-server`    | external `10.10.10.11`, ui `10.10.20.11`                     |
+| `internal-firewall`     | ui `10.10.20.254`, auth `10.10.40.254`, cases `10.10.50.254` |
+| `auth-server`           | auth `10.10.40.11`                                           |
+| `case-manager-server`   | cases `10.10.50.12`                                          |
+| `case-manager-database` | cases `10.10.50.22`                                          |
+| `key-vault`             | cases `10.10.50.32`                                          |
 
 All four application networks use /24. The Employee UI VM will terminate the VPN and run the Java server over the tunnel. The Employee workstation is the only VM planned to run a graphical desktop.
 See the [network considerations](docs/NETWORK_CONSIDERATIONS.md) and [deployment notes](infra/README.md).
@@ -67,71 +67,71 @@ Run these on the host, from the repository root, in this order.
 
 1. Create and start the VMs (on a VirtualBox host, use `--provider=virtualbox`):
 
-   ```sh
-   vagrant up --provider=libvirt
-   vagrant status
-   ```
+    ```sh
+    vagrant up --provider=libvirt
+    vagrant status
+    ```
 
 2. Install the packages on the VMs:
 
-   ```sh
-   make deps
-   ```
+    ```sh
+    make deps
+    ```
 
 3. Create the CAs (Infra CA and Employee CA) and one certificate per VM in `pki/`, which Git ignores. It also creates the key pair of the access tokens, `jwt-private.pem` and `jwt-public.pem`, in `pki/vms/auth-server/`, and the key-encryption key `kek.bin` in `pki/vms/key-vault/`. This step stays on the host and distributes nothing:
 
-   ```sh
-   make pki
-   ```
+    ```sh
+    make pki
+    ```
 
 4. Issue and install the certificate of the Employee. The VM generates its own key, and the host signs it with the Infra CA:
 
-   ```sh
-   make employee-certs
-   ```
+    ```sh
+    make employee-certs
+    ```
 
-   Then copy to every VM except the Employee its own key, certificate and Java stores from `pki/vms/`, into `/etc/crimebytelab/tls/`. The Auth server also receives `jwt-private.pem`, the Case Manager only `jwt-public.pem`, and the Key Vault `kek.bin`:
+    Then copy to every VM except the Employee its own key, certificate and Java stores from `pki/vms/`, into `/etc/crimebytelab/tls/`. The Auth server also receives `jwt-private.pem`, the Case Manager only `jwt-public.pem`, and the Key Vault `kek.bin`:
 
-   ```sh
-   make distribute-certs
-   ```
+    ```sh
+    make distribute-certs
+    ```
 
 5. Generate the WireGuard keys and write `/etc/wireguard/wg0.conf` on both VMs:
 
-   ```sh
-   infra/scripts/configure-wireguard-peers.sh
-   ```
+    ```sh
+    infra/scripts/configure-wireguard-peers.sh
+    ```
 
 6. Build the Java applications and copy the Employee UI server to its VM:
 
-   ```sh
-   mvn clean package
-   vagrant upload apps/employee-ui-server/target/employee-ui-server-1.0-SNAPSHOT.jar /home/vagrant/employee-ui-server.jar employee-ui-server
-   ```
+    ```sh
+    mvn clean package
+    vagrant upload apps/employee-ui-server/target/employee-ui-server-1.0-SNAPSHOT.jar /home/vagrant/employee-ui-server.jar employee-ui-server
+    ```
 
 ## Start the system
 
 1. Start the VPN on both VMs:
 
-   ```sh
-   vagrant ssh employee-ui-server -c 'sudo bash /mnt/crimebytelab-config/wireguard.sh'
-   vagrant ssh employee -c 'sudo bash /mnt/crimebytelab-config/wireguard.sh'
-   ```
+    ```sh
+    vagrant ssh employee-ui-server -c 'sudo bash /mnt/crimebytelab-config/wireguard.sh'
+    vagrant ssh employee -c 'sudo bash /mnt/crimebytelab-config/wireguard.sh'
+    ```
 
 2. Install and start the Employee UI server, then apply its firewall:
 
-   ```sh
-   vagrant ssh employee-ui-server -c 'sudo bash /mnt/crimebytelab-config/https.sh'
-   vagrant ssh employee-ui-server -c 'sudo bash /mnt/crimebytelab-config/firewall.sh'
-   ```
+    ```sh
+    vagrant ssh employee-ui-server -c 'sudo bash /mnt/crimebytelab-config/https.sh'
+    vagrant ssh employee-ui-server -c 'sudo bash /mnt/crimebytelab-config/firewall.sh'
+    ```
 
 3. Prepare the Employee's browser credentials. Log in first, because the script asks for a password to protect the `.p12` file:
 
-   ```sh
-   vagrant ssh employee
-   sudo bash /mnt/crimebytelab-config/https.sh
-   exit
-   ```
+    ```sh
+    vagrant ssh employee
+    sudo bash /mnt/crimebytelab-config/https.sh
+    exit
+    ```
 
 ## Test
 
@@ -204,19 +204,20 @@ The [Key Vault](apps/key-vault/README.md) encrypts the data keys of the cases. S
 
 ## Demonstration
 
-*(Describe steps to show the project in action and highlight the security mechanisms.)*
+_(Describe steps to show the project in action and highlight the security mechanisms.)_
 
 ## Additional Information
 
 ### Versioning
 
-This project uses [SemVer](http://semver.org/) for versioning.  
+This project uses [SemVer](http://semver.org/) for versioning.
 
 ### License
 
 This project is licensed under the MIT License - see the [LICENSE.txt](LICENSE.txt) for details.
 
-*(switch to another license, or no license, as you see fit)*
+_(switch to another license, or no license, as you see fit)_
 
-----
+---
+
 END OF README

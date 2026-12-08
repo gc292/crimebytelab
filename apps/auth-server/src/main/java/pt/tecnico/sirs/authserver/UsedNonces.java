@@ -1,11 +1,10 @@
 package pt.tecnico.sirs.authserver;
 
-import pt.tecnico.sirs.common.StatementVerifier;
-
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import pt.tecnico.sirs.common.StatementVerifier;
 
 /**
  * The nonces of the signed commands already carried out. A statement is only accepted while it is recent, so a
@@ -23,7 +22,12 @@ final class UsedNonces {
     /** True the first time a nonce is seen. */
     synchronized boolean firstUse(byte[] nonce) {
         Instant now = clock.instant();
-        used.values().removeIf(seen -> now.isAfter(seen.plus(StatementVerifier.FRESHNESS.multipliedBy(2))));
-        return used.putIfAbsent(java.util.HexFormat.of().formatHex(nonce), now) == null;
+        used.values().removeIf(seen ->
+            now.isAfter(seen.plus(StatementVerifier.FRESHNESS.multipliedBy(2)))
+        );
+        return (
+            used.putIfAbsent(java.util.HexFormat.of().formatHex(nonce), now) ==
+            null
+        );
     }
 }

@@ -57,7 +57,10 @@ final class Signer {
         return Path.of(dir, idInDirectory(dir, username), "signing.p12");
     }
 
-    private static String idInDirectory(String dir, String username) throws IOException {
+    private static String idInDirectory(
+        String dir,
+        String username
+    ) throws IOException {
         Path names = Path.of(dir, "names.txt");
         if (Files.isRegularFile(names)) {
             for (String line : Files.readAllLines(names)) {
@@ -73,7 +76,9 @@ final class Signer {
     /** The password in signing.env next to the key, for the SIGNING_DIR test setup; null if there is none. */
     static String passwordFromDirectory(String username) throws IOException {
         String dir = System.getenv("SIGNING_DIR");
-        Path env = dir == null || System.getenv("SIGNING_P12") != null ? null
+        Path env =
+            dir == null || System.getenv("SIGNING_P12") != null
+                ? null
                 : Path.of(dir, idInDirectory(dir, username), "signing.env");
         if (env == null || !Files.isRegularFile(env)) {
             return null;
@@ -90,7 +95,9 @@ final class Signer {
      * Opens the key store. The user id is the name in its certificate; if {@code expectedUserId} is given,
      * the certificate must be that user's.
      */
-    static Signer load(Path file, char[] password, String expectedUserId) throws IOException, GeneralSecurityException {
+    static Signer load(Path file, char[] password, String expectedUserId)
+        throws IOException, GeneralSecurityException
+    {
         var store = KeyStore.getInstance("PKCS12");
         try (var in = Files.newInputStream(file)) {
             store.load(in, password);
@@ -103,7 +110,11 @@ final class Signer {
         }
         String name = commonName(certificate);
         if (expectedUserId != null && !expectedUserId.equals(name)) {
-            throw new IOException("The key in " + file + " belongs to someone other than the logged-in user");
+            throw new IOException(
+                "The key in " +
+                    file +
+                    " belongs to someone other than the logged-in user"
+            );
         }
         return new Signer(key, certificate, name);
     }
@@ -114,7 +125,10 @@ final class Signer {
     }
 
     private static String commonName(X509Certificate certificate) {
-        for (String part : certificate.getSubjectX500Principal().getName().split(",")) {
+        for (String part : certificate
+            .getSubjectX500Principal()
+            .getName()
+            .split(",")) {
             if (part.startsWith("CN=")) {
                 return part.substring(3);
             }
@@ -126,12 +140,19 @@ final class Signer {
      * The fields to send with a request: the statement, the signature and the certificate (all base64).
      * {@code middle} holds what is specific to the action, in the order the server expects.
      */
-    Map<String, String> sign(String action, Map<String, String> middle) throws GeneralSecurityException {
+    Map<String, String> sign(
+        String action,
+        Map<String, String> middle
+    ) throws GeneralSecurityException {
         return sign(action, middle, true);
     }
 
     /** The signed login: the server's name and nonce and the client's own nonce, which the server gave and used up. */
-    Map<String, String> signLogin(String server, String serverNonce, String clientNonce) throws GeneralSecurityException {
+    Map<String, String> signLogin(
+        String server,
+        String serverNonce,
+        String clientNonce
+    ) throws GeneralSecurityException {
         var middle = new LinkedHashMap<String, String>();
         middle.put("server", server);
         middle.put("server_nonce", serverNonce);
@@ -143,19 +164,27 @@ final class Signer {
         return HexFormat.of().formatHex(random(16));
     }
 
-    private Map<String, String> sign(String action, Map<String, String> middle, boolean withNonce)
-            throws GeneralSecurityException {
+    private Map<String, String> sign(
+        String action,
+        Map<String, String> middle,
+        boolean withNonce
+    ) throws GeneralSecurityException {
         var lines = new LinkedHashMap<String, String>();
         lines.put("action", action);
         lines.putAll(middle);
         lines.put("signer", userId);
-        lines.put("time", Instant.now().truncatedTo(ChronoUnit.SECONDS).toString());
+        lines.put(
+            "time",
+            Instant.now().truncatedTo(ChronoUnit.SECONDS).toString()
+        );
         if (withNonce) {
             lines.put("nonce", newNonce());
         }
 
         var text = new StringBuilder(HEADER);
-        lines.forEach((name, value) -> text.append('\n').append(name).append('=').append(value));
+        lines.forEach((name, value) ->
+            text.append('\n').append(name).append('=').append(value)
+        );
         byte[] statement = text.toString().getBytes(StandardCharsets.UTF_8);
 
         var signature = Signature.getInstance("SHA256withRSA");
@@ -164,9 +193,13 @@ final class Signer {
 
         var encoder = Base64.getEncoder();
         return Map.of(
-                "statement", encoder.encodeToString(statement),
-                "signature", encoder.encodeToString(signature.sign()),
-                "certificate", encoder.encodeToString(certificate.getEncoded()));
+            "statement",
+            encoder.encodeToString(statement),
+            "signature",
+            encoder.encodeToString(signature.sign()),
+            "certificate",
+            encoder.encodeToString(certificate.getEncoded())
+        );
     }
 
     private static byte[] random(int length) {

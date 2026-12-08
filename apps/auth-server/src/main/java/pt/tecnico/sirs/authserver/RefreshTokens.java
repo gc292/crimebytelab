@@ -22,9 +22,14 @@ import java.util.UUID;
  */
 final class RefreshTokens {
 
-    record Rotated(UserStore.User user, String token) { }
+    record Rotated(UserStore.User user, String token) {}
 
-    private record Entry(UserStore.User user, UUID family, Instant expiresAt, boolean used) { }
+    private record Entry(
+        UserStore.User user,
+        UUID family,
+        Instant expiresAt,
+        boolean used
+    ) {}
 
     private final Map<String, Entry> entries = new HashMap<>(); // by hash of the token
     private final SecureRandom random = new SecureRandom();
@@ -39,7 +44,9 @@ final class RefreshTokens {
     synchronized String start(UserStore.User user) {
         Instant now = clock.instant();
         entries.values().removeIf(entry -> !now.isBefore(entry.expiresAt()));
-        return add(new Entry(user, UUID.randomUUID(), now.plus(lifetime), false));
+        return add(
+            new Entry(user, UUID.randomUUID(), now.plus(lifetime), false)
+        );
     }
 
     synchronized Optional<Rotated> rotate(String token) {
@@ -48,12 +55,31 @@ final class RefreshTokens {
             return Optional.empty();
         }
         if (entry.used()) {
-            System.out.println("WARNING: refresh token reused, session of " + entry.user().username() + " revoked");
+            System.out.println(
+                "WARNING: refresh token reused, session of " +
+                    entry.user().username() +
+                    " revoked"
+            );
             revokeFamily(entry.family());
             return Optional.empty();
         }
-        entries.put(hash(token), new Entry(entry.user(), entry.family(), entry.expiresAt(), true));
-        return Optional.of(new Rotated(entry.user(), add(new Entry(entry.user(), entry.family(), entry.expiresAt(), false))));
+        entries.put(
+            hash(token),
+            new Entry(entry.user(), entry.family(), entry.expiresAt(), true)
+        );
+        return Optional.of(
+            new Rotated(
+                entry.user(),
+                add(
+                    new Entry(
+                        entry.user(),
+                        entry.family(),
+                        entry.expiresAt(),
+                        false
+                    )
+                )
+            )
+        );
     }
 
     /** Ends the login this token belongs to; the user it was of, if it was known. */
@@ -78,7 +104,9 @@ final class RefreshTokens {
     private String add(Entry entry) {
         var bytes = new byte[32];
         random.nextBytes(bytes);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        String token = Base64.getUrlEncoder()
+            .withoutPadding()
+            .encodeToString(bytes);
         entries.put(hash(token), entry);
         return token;
     }
@@ -86,7 +114,9 @@ final class RefreshTokens {
     private static String hash(String token) {
         try {
             var digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(digest.digest(token.getBytes(StandardCharsets.UTF_8)));
+            return HexFormat.of().formatHex(
+                digest.digest(token.getBytes(StandardCharsets.UTF_8))
+            );
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }

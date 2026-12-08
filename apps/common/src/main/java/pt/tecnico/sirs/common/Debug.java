@@ -11,8 +11,7 @@ public final class Debug {
 
     public static final boolean ON = "true".equals(System.getenv("DEBUG"));
 
-    private Debug() {
-    }
+    private Debug() {}
 
     public static void log(String who, String message) {
         if (ON) {
@@ -30,7 +29,12 @@ public final class Debug {
 
     public static String describe(Certificate certificate) {
         var x509 = (X509Certificate) certificate;
-        return "'" + x509.getSubjectX500Principal().getName() + "' issued by '"
-                + x509.getIssuerX500Principal().getName() + "'";
+        return (
+            "'" +
+            x509.getSubjectX500Principal().getName() +
+            "' issued by '" +
+            x509.getIssuerX500Principal().getName() +
+            "'"
+        );
     }
 }

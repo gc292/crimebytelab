@@ -9,8 +9,7 @@ import java.util.Map;
 /** Allows each client a fixed number of attempts per time window. Kept in memory. */
 final class RateLimiter {
 
-    private record Window(Instant end, int attempts) {
-    }
+    private record Window(Instant end, int attempts) {}
 
     private final Map<String, Window> windows = new HashMap<>();
     private final int limit;
@@ -26,7 +25,10 @@ final class RateLimiter {
     synchronized boolean allow(String client) {
         Instant now = clock.instant();
         windows.values().removeIf(window -> !now.isBefore(window.end()));
-        var window = windows.getOrDefault(client, new Window(now.plus(length), 0));
+        var window = windows.getOrDefault(
+            client,
+            new Window(now.plus(length), 0)
+        );
         if (window.attempts() >= limit) {
             return false;
         }

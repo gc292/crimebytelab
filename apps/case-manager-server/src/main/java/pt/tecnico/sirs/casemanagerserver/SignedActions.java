@@ -1,8 +1,5 @@
 package pt.tecnico.sirs.casemanagerserver;
 
-import pt.tecnico.sirs.common.StatementVerifier;
-import pt.tecnico.sirs.common.StatementVerifier.Verified;
-
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -13,6 +10,8 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.Map;
 import java.util.UUID;
+import pt.tecnico.sirs.common.StatementVerifier;
+import pt.tecnico.sirs.common.StatementVerifier.Verified;
 
 /**
  * Actions that an employee signs with their own key: assigning a user to a case, ending that access, handing
@@ -37,10 +36,25 @@ final class SignedActions {
     }
 
     /** See {@link StatementVerifier#verify}; a refusal becomes the Case Manager's own. */
-    Verified verify(String statementBase64, String signatureBase64, String certificateBase64, String action,
-                    UUID loggedIn, Map<String, String> expected, Instant now) {
+    Verified verify(
+        String statementBase64,
+        String signatureBase64,
+        String certificateBase64,
+        String action,
+        UUID loggedIn,
+        Map<String, String> expected,
+        Instant now
+    ) {
         try {
-            return verifier.verify(statementBase64, signatureBase64, certificateBase64, action, loggedIn, expected, now);
+            return verifier.verify(
+                statementBase64,
+                signatureBase64,
+                certificateBase64,
+                action,
+                loggedIn,
+                expected,
+                now
+            );
         } catch (StatementVerifier.Rejected e) {
             throw new Cases.Refused(e.status(), e.getMessage());
         }
@@ -51,9 +65,20 @@ final class SignedActions {
      * nonce that was used before. Returns the id of the stored statement. {@code caseId} is null for an action
      * that is not about a case.
      */
-    UUID record(Connection connection, Verified signed, UUID caseId, UUID evidenceId) throws SQLException {
+    UUID record(
+        Connection connection,
+        Verified signed,
+        UUID caseId,
+        UUID evidenceId
+    ) throws SQLException {
         String serial = StatementVerifier.serialOf(signed.certificate());
-        if (!Database.query(connection, "SELECT 1 AS found FROM revoked_certs WHERE serial = ?", serial).isEmpty()) {
+        if (
+            !Database.query(
+                connection,
+                "SELECT 1 AS found FROM revoked_certs WHERE serial = ?",
+                serial
+            ).isEmpty()
+        ) {
             throw new Cases.Refused(403, "this certificate has been revoked");
         }
         byte[] der;
@@ -63,16 +88,30 @@ final class SignedActions {
             throw new IllegalStateException(e);
         }
         try {
-            var rows = Database.query(connection, """
-                    INSERT INTO signed_actions (case_id, evidence_id, action, statement, nonce, signature,
-                                                signer_user_id, signer_cert_pem, signer_cert_fp, signed_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""",
-                    caseId, evidenceId, signed.action(), signed.statement(), signed.nonce(), signed.signature(),
-                    signed.signer(), pem(der), sha256(der), Timestamp.from(signed.signedAt()));
+            var rows = Database.query(
+                connection,
+                """
+                INSERT INTO signed_actions (case_id, evidence_id, action, statement, nonce, signature,
+                                            signer_user_id, signer_cert_pem, signer_cert_fp, signed_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""",
+                caseId,
+                evidenceId,
+                signed.action(),
+                signed.statement(),
+                signed.nonce(),
+                signed.signature(),
+                signed.signer(),
+                pem(der),
+                sha256(der),
+                Timestamp.from(signed.signedAt())
+            );
             return (UUID) rows.get(0).get("id");
         } catch (SQLException e) {
             if ("23505".equals(e.getSQLState())) {
-                throw new Cases.Refused(409, "this signed statement has already been used");
+                throw new Cases.Refused(
+                    409,
+                    "this signed statement has already been used"
+                );
             }
             throw e;
         }
@@ -87,8 +126,13 @@ final class SignedActions {
     }
 
     private static String pem(byte[] der) {
-        return "-----BEGIN CERTIFICATE-----\n"
-                + Base64.getMimeEncoder(64, "\n".getBytes(StandardCharsets.US_ASCII)).encodeToString(der)
-                + "\n-----END CERTIFICATE-----\n";
+        return (
+            "-----BEGIN CERTIFICATE-----\n" +
+            Base64.getMimeEncoder(
+                64,
+                "\n".getBytes(StandardCharsets.US_ASCII)
+            ).encodeToString(der) +
+            "\n-----END CERTIFICATE-----\n"
+        );
     }
 }

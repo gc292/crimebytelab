@@ -12,8 +12,7 @@ public final class Limits {
     /** A request carries the file plus form fields and boundaries. */
     private static final long OVERHEAD = 1024 * 1024;
 
-    private Limits() {
-    }
+    private Limits() {}
 
     /** The largest evidence file, in bytes. */
     public static long maxUploadBytes() {
@@ -23,10 +22,14 @@ public final class Limits {
             try {
                 megabytes = Long.parseLong(value.strip());
             } catch (NumberFormatException e) {
-                throw new IllegalStateException("MAX_UPLOAD_MB must be a whole number, not " + value);
+                throw new IllegalStateException(
+                    "MAX_UPLOAD_MB must be a whole number, not " + value
+                );
             }
             if (megabytes < 1 || megabytes > 1024) {
-                throw new IllegalStateException("MAX_UPLOAD_MB must be between 1 and 1024");
+                throw new IllegalStateException(
+                    "MAX_UPLOAD_MB must be between 1 and 1024"
+                );
             }
         }
         return megabytes * 1024 * 1024;

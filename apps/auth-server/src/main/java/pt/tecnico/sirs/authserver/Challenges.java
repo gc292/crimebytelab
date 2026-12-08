@@ -19,7 +19,7 @@ final class Challenges {
     static final Duration LIFETIME = Duration.ofSeconds(60);
     private static final int MAX = 10_000;
 
-    private record Entry(String username, Instant expiresAt) { }
+    private record Entry(String username, Instant expiresAt) {}
 
     private final Map<String, Entry> entries = new HashMap<>();
     private final SecureRandom random = new SecureRandom();
@@ -39,14 +39,20 @@ final class Challenges {
         byte[] bytes = new byte[16];
         random.nextBytes(bytes);
         String nonce = HexFormat.of().formatHex(bytes);
-        entries.put(nonce, new Entry(username.toLowerCase(Locale.ROOT), now.plus(LIFETIME)));
+        entries.put(
+            nonce,
+            new Entry(username.toLowerCase(Locale.ROOT), now.plus(LIFETIME))
+        );
         return nonce;
     }
 
     /** Uses the nonce up, whatever the answer: a second attempt needs a new one. */
     synchronized boolean consume(String nonce, String username) {
         var entry = entries.remove(nonce);
-        return entry != null && clock.instant().isBefore(entry.expiresAt())
-                && entry.username().equals(username.toLowerCase(Locale.ROOT));
+        return (
+            entry != null &&
+            clock.instant().isBefore(entry.expiresAt()) &&
+            entry.username().equals(username.toLowerCase(Locale.ROOT))
+        );
     }
 }

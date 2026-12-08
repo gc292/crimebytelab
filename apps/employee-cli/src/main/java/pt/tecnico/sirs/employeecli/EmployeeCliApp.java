@@ -1,7 +1,6 @@
 package pt.tecnico.sirs.employeecli;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -25,9 +24,17 @@ public class EmployeeCliApp {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    private final BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
-    private static final Set<String> MANAGER_ONLY = Set.of("create-case", "assign-case", "remove-case-access",
-            "disable-account", "enable-account", "revoke-certificate");
+    private final BufferedReader in = new BufferedReader(
+        new InputStreamReader(System.in)
+    );
+    private static final Set<String> MANAGER_ONLY = Set.of(
+        "create-case",
+        "assign-case",
+        "remove-case-access",
+        "disable-account",
+        "enable-account",
+        "revoke-certificate"
+    );
 
     private ServerClient client;
     private String role; // as told at login; null when not logged in
@@ -39,7 +46,9 @@ public class EmployeeCliApp {
     }
 
     private void run() throws IOException {
-        System.out.println("CrimeByteLab employee CLI. Type 'help' for the commands.");
+        System.out.println(
+            "CrimeByteLab employee CLI. Type 'help' for the commands."
+        );
         while (true) {
             System.out.print("> ");
             String line = in.readLine();
@@ -52,7 +61,11 @@ public class EmployeeCliApp {
             }
             try {
                 execute(command);
-            } catch (IOException | GeneralSecurityException | IllegalArgumentException e) {
+            } catch (
+                IOException
+                | GeneralSecurityException
+                | IllegalArgumentException e
+            ) {
                 System.out.println("Command failed: " + e.getMessage());
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -61,31 +74,42 @@ public class EmployeeCliApp {
         }
     }
 
-    private void execute(String command) throws IOException, GeneralSecurityException, InterruptedException {
-        if (MANAGER_ONLY.contains(command) && role != null && !role.equals("manager")) {
-            System.out.println("Not allowed: only a manager can use " + command);
+    private void execute(String command)
+        throws IOException, GeneralSecurityException, InterruptedException
+    {
+        if (
+            MANAGER_ONLY.contains(command) &&
+            role != null &&
+            !role.equals("manager")
+        ) {
+            System.out.println(
+                "Not allowed: only a manager can use " + command
+            );
             return;
         }
         switch (command) {
-            case "" -> { }
-            case "help" -> System.out.println("""
-                    login            start a session
-                    logout           end the session
-                    list-cases       list your active cases (managers: all of them)
-                    read-case        show a case
-                    upload-evidence  add a file to a case
-                    download-evidence  get a file of a case, after an integrity check
-                    check-evidence   run the integrity check of a file of a case
-                    create-case      open a new case (manager)
-                    assign-case      give a user access to a case (manager)
-                    remove-case-access  remove a user's access to a case (manager)
-                    disable-account  stop a user from logging in, and end their sessions (manager)
-                    enable-account   let a disabled user log in again (manager)
-                    revoke-certificate  stop a signing certificate from being accepted (manager)
-                    no-cert-test     show that the server refuses a client without certificate
-                    health           check the connection to the server
-                    help             show this list
-                    exit             leave the program""");
+            case "" -> {
+            }
+            case "help" -> System.out.println(
+                """
+                login            start a session
+                logout           end the session
+                list-cases       list your active cases (managers: all of them)
+                read-case        show a case
+                upload-evidence  add a file to a case
+                download-evidence  get a file of a case, after an integrity check
+                check-evidence   run the integrity check of a file of a case
+                create-case      open a new case (manager)
+                assign-case      give a user access to a case (manager)
+                remove-case-access  remove a user's access to a case (manager)
+                disable-account  stop a user from logging in, and end their sessions (manager)
+                enable-account   let a disabled user log in again (manager)
+                revoke-certificate  stop a signing certificate from being accepted (manager)
+                no-cert-test     show that the server refuses a client without certificate
+                health           check the connection to the server
+                help             show this list
+                exit             leave the program"""
+            );
             case "health" -> print(client().get("/health"));
             case "no-cert-test" -> client().tryWithoutCertificate();
             case "login" -> login();
@@ -101,8 +125,14 @@ public class EmployeeCliApp {
             case "create-case" -> createCase();
             case "assign-case" -> assignCase();
             case "remove-case-access" -> removeCaseAccess();
-            case "disable-account" -> changeAccount("account_disable", "/auth/disable-account");
-            case "enable-account" -> changeAccount("account_enable", "/auth/enable-account");
+            case "disable-account" -> changeAccount(
+                "account_disable",
+                "/auth/disable-account"
+            );
+            case "enable-account" -> changeAccount(
+                "account_enable",
+                "/auth/enable-account"
+            );
             case "revoke-certificate" -> revokeCertificate();
             default -> System.out.println("Unknown command. Type 'help'.");
         }
@@ -113,7 +143,9 @@ public class EmployeeCliApp {
      * with a nonce of their own and the server's name, and sends the signature with the password. The key is
      * the one named after the user name (see {@link Signer#defaultFile}).
      */
-    private void login() throws IOException, GeneralSecurityException, InterruptedException {
+    private void login()
+        throws IOException, GeneralSecurityException, InterruptedException
+    {
         var server = client();
         String username = ask("Username");
         var console = System.console();
@@ -133,7 +165,10 @@ public class EmployeeCliApp {
         signer = null;
         Signer key = openSigningKey(username);
 
-        var challenge = server.postJson("/auth/challenge", json(Map.of("username", username)));
+        var challenge = server.postJson(
+            "/auth/challenge",
+            json(Map.of("username", username))
+        );
         if (challenge.statusCode() != 200) {
             print(challenge);
             return;
@@ -146,13 +181,21 @@ public class EmployeeCliApp {
         fields.put("password", password);
         fields.put("serverNonce", serverNonce);
         fields.put("clientNonce", clientNonce);
-        fields.putAll(key.signLogin(nonce.path("server").asText(), serverNonce, clientNonce));
+        fields.putAll(
+            key.signLogin(
+                nonce.path("server").asText(),
+                serverNonce,
+                clientNonce
+            )
+        );
 
         var response = server.postJson("/auth/login", json(fields));
         if (response.statusCode() == 200) {
             var reply = JSON.readTree(response.body());
             if (!key.userId().equals(reply.path("userId").asText())) {
-                throw new IOException("The signing key is not the key of this account");
+                throw new IOException(
+                    "The signing key is not the key of this account"
+                );
             }
             role = reply.path("role").asText();
             userId = reply.path("userId").asText();
@@ -162,7 +205,9 @@ public class EmployeeCliApp {
     }
 
     /** Opens the signing key of this user name, asking for its password unless it is given. */
-    private Signer openSigningKey(String username) throws IOException, GeneralSecurityException {
+    private Signer openSigningKey(String username)
+        throws IOException, GeneralSecurityException
+    {
         String password = System.getenv("SIGNING_PASSWORD");
         if (password == null) {
             password = Signer.passwordFromDirectory(username);
@@ -172,14 +217,22 @@ public class EmployeeCliApp {
             if (console == null) {
                 password = ask("Password of the signing key");
             } else {
-                char[] typed = console.readPassword("Password of the signing key: ");
+                char[] typed = console.readPassword(
+                    "Password of the signing key: "
+                );
                 password = typed == null ? "" : new String(typed);
             }
         }
-        return Signer.load(Signer.defaultFile(username), password.toCharArray(), null);
+        return Signer.load(
+            Signer.defaultFile(username),
+            password.toCharArray(),
+            null
+        );
     }
 
-    private void uploadEvidence() throws IOException, GeneralSecurityException, InterruptedException {
+    private void uploadEvidence()
+        throws IOException, GeneralSecurityException, InterruptedException
+    {
         String caseId = ask("Case id");
         Path file = Path.of(ask("File"));
         if (!Files.isRegularFile(file)) {
@@ -187,10 +240,24 @@ public class EmployeeCliApp {
         }
         String sha256 = sha256(file);
         // the examiner signs what they hand in: the file's name, size and hash
-        var fields = new java.util.LinkedHashMap<String, String>(Map.of("caseId", caseId, "sha256", sha256));
-        fields.putAll(signer().sign("evidence_transfer", orderedMap(
-                "case", caseId, "name", ServerClient.partName(file), "size", String.valueOf(Files.size(file)),
-                "sha256", sha256)));
+        var fields = new java.util.LinkedHashMap<String, String>(
+            Map.of("caseId", caseId, "sha256", sha256)
+        );
+        fields.putAll(
+            signer().sign(
+                "evidence_transfer",
+                orderedMap(
+                    "case",
+                    caseId,
+                    "name",
+                    ServerClient.partName(file),
+                    "size",
+                    String.valueOf(Files.size(file)),
+                    "sha256",
+                    sha256
+                )
+            )
+        );
         print(client().postFile("/cases/evidence", fields, file));
     }
 
@@ -199,7 +266,9 @@ public class EmployeeCliApp {
      * checks again what it received against the case's own record (the SHA-256 and size that read-case shows)
      * before keeping the file, which is never written over an existing one.
      */
-    private void downloadEvidence() throws IOException, GeneralSecurityException, InterruptedException {
+    private void downloadEvidence()
+        throws IOException, GeneralSecurityException, InterruptedException
+    {
         String caseId = ask("Case id");
         String evidenceId = ask("Evidence id");
         Path target = Path.of(ask("Save as"));
@@ -209,78 +278,161 @@ public class EmployeeCliApp {
         var recorded = recordedItem(caseId, evidenceId);
 
         // the one who takes the file signs for it: which item of which case, and when
-        var body = new java.util.LinkedHashMap<String, String>(Map.of("caseId", caseId, "evidenceId", evidenceId));
-        body.putAll(signer().sign("evidence_download", orderedMap("case", caseId, "evidence", evidenceId.toLowerCase())));
+        var body = new java.util.LinkedHashMap<String, String>(
+            Map.of("caseId", caseId, "evidenceId", evidenceId)
+        );
+        body.putAll(
+            signer().sign(
+                "evidence_download",
+                orderedMap("case", caseId, "evidence", evidenceId.toLowerCase())
+            )
+        );
         var response = client().postJsonForBytes("/cases/download", json(body));
         if (response.statusCode() != 200) {
-            System.out.println(response.statusCode() + " " + new String(response.body(), java.nio.charset.StandardCharsets.UTF_8));
+            System.out.println(
+                response.statusCode() +
+                    " " +
+                    new String(
+                        response.body(),
+                        java.nio.charset.StandardCharsets.UTF_8
+                    )
+            );
             return;
         }
         byte[] content = response.body();
-        String sha256 = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
-        if (!sha256.equals(recorded.path("hash").asText()) || content.length != recorded.path("size_bytes").asLong()) {
-            throw new IOException("What arrived does not match the recorded hash and size: not saved");
+        String sha256 = HexFormat.of().formatHex(
+            MessageDigest.getInstance("SHA-256").digest(content)
+        );
+        if (
+            !sha256.equals(recorded.path("hash").asText()) ||
+            content.length != recorded.path("size_bytes").asLong()
+        ) {
+            throw new IOException(
+                "What arrived does not match the recorded hash and size: not saved"
+            );
         }
-        Path temporary = Files.createTempFile(target.toAbsolutePath().getParent(), "evidence", ".part");
+        Path temporary = Files.createTempFile(
+            target.toAbsolutePath().getParent(),
+            "evidence",
+            ".part"
+        );
         try {
             Files.write(temporary, content);
-            Files.move(temporary, target, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            Files.move(
+                temporary,
+                target,
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE
+            );
         } finally {
             Files.deleteIfExists(temporary);
         }
-        System.out.println("200 saved " + content.length + " bytes to " + target + ", SHA-256 " + sha256
-                + " (the recorded one)");
+        System.out.println(
+            "200 saved " +
+                content.length +
+                " bytes to " +
+                target +
+                ", SHA-256 " +
+                sha256 +
+                " (the recorded one)"
+        );
     }
 
-    private void checkEvidence() throws IOException, GeneralSecurityException, InterruptedException {
-        var fields = Map.of("caseId", ask("Case id"), "evidenceId", ask("Evidence id"));
+    private void checkEvidence()
+        throws IOException, GeneralSecurityException, InterruptedException
+    {
+        var fields = Map.of(
+            "caseId",
+            ask("Case id"),
+            "evidenceId",
+            ask("Evidence id")
+        );
         print(client().postJson("/cases/check", json(fields)));
     }
 
     /** The case's record of one item, from read-case; fails if the item is not listed. */
-    private com.fasterxml.jackson.databind.JsonNode recordedItem(String caseId, String evidenceId)
-            throws IOException, GeneralSecurityException, InterruptedException {
-        var response = client().postJson("/cases/read", json(Map.of("caseId", caseId)));
+    private com.fasterxml.jackson.databind.JsonNode recordedItem(
+        String caseId,
+        String evidenceId
+    ) throws IOException, GeneralSecurityException, InterruptedException {
+        var response = client().postJson(
+            "/cases/read",
+            json(Map.of("caseId", caseId))
+        );
         if (response.statusCode() != 200) {
-            throw new IOException("read-case answered " + response.statusCode() + " " + response.body());
+            throw new IOException(
+                "read-case answered " +
+                    response.statusCode() +
+                    " " +
+                    response.body()
+            );
         }
         for (var item : JSON.readTree(response.body()).path("evidence")) {
             if (evidenceId.equals(item.path("id").asText())) {
                 return item;
             }
         }
-        throw new IOException("That case lists no evidence with this id (read-case shows them)");
+        throw new IOException(
+            "That case lists no evidence with this id (read-case shows them)"
+        );
     }
 
-    private void createCase() throws IOException, GeneralSecurityException, InterruptedException {
+    private void createCase()
+        throws IOException, GeneralSecurityException, InterruptedException
+    {
         var fields = Map.of(
-                "number", ask("Case number"),
-                "title", ask("Title"),
-                "requester", ask("Requester"));
+            "number",
+            ask("Case number"),
+            "title",
+            ask("Title"),
+            "requester",
+            ask("Requester")
+        );
         print(client().postJson("/cases", json(fields)));
     }
 
-    private void assignCase() throws IOException, GeneralSecurityException, InterruptedException {
+    private void assignCase()
+        throws IOException, GeneralSecurityException, InterruptedException
+    {
         String caseId = ask("Case id");
         String user = ask("User id");
         // the manager signs who gets access to which case
-        var fields = new java.util.LinkedHashMap<String, String>(Map.of("caseId", caseId, "userId", user));
-        fields.putAll(signer().sign("case_assignment", orderedMap("case", caseId, "user", user)));
+        var fields = new java.util.LinkedHashMap<String, String>(
+            Map.of("caseId", caseId, "userId", user)
+        );
+        fields.putAll(
+            signer().sign(
+                "case_assignment",
+                orderedMap("case", caseId, "user", user)
+            )
+        );
         print(client().postJson("/cases/assign", json(fields)));
     }
 
-    private void removeCaseAccess() throws IOException, GeneralSecurityException, InterruptedException {
+    private void removeCaseAccess()
+        throws IOException, GeneralSecurityException, InterruptedException
+    {
         String caseId = ask("Case id");
         String user = ask("User id");
-        var fields = new java.util.LinkedHashMap<String, String>(Map.of("caseId", caseId, "userId", user));
-        fields.putAll(signer().sign("assignment_revocation", orderedMap("case", caseId, "user", user)));
+        var fields = new java.util.LinkedHashMap<String, String>(
+            Map.of("caseId", caseId, "userId", user)
+        );
+        fields.putAll(
+            signer().sign(
+                "assignment_revocation",
+                orderedMap("case", caseId, "user", user)
+            )
+        );
         print(client().postJson("/cases/remove-access", json(fields)));
     }
 
     /** Disables or enables an account: the manager signs which one, and the Auth server checks it again. */
-    private void changeAccount(String action, String route) throws IOException, GeneralSecurityException, InterruptedException {
+    private void changeAccount(String action, String route)
+        throws IOException, GeneralSecurityException, InterruptedException
+    {
         String user = ask("User id");
-        var fields = new java.util.LinkedHashMap<String, String>(Map.of("userId", user));
+        var fields = new java.util.LinkedHashMap<String, String>(
+            Map.of("userId", user)
+        );
         fields.putAll(signer().sign(action, orderedMap("user", user)));
         print(client().postJson(route, json(fields)));
     }
@@ -290,23 +442,45 @@ public class EmployeeCliApp {
      * server (which refuses the login) and the Case Manager (which refuses signed actions) keep a list, so the
      * manager signs it once for each. Revoking again is harmless, so a failure of one can simply be repeated.
      */
-    private void revokeCertificate() throws IOException, GeneralSecurityException, InterruptedException {
-        String serial = ask("Serial of the certificate (hex)").toLowerCase(java.util.Locale.ROOT).replaceFirst("^0+(?=.)", "");
+    private void revokeCertificate()
+        throws IOException, GeneralSecurityException, InterruptedException
+    {
+        String serial = ask("Serial of the certificate (hex)")
+            .toLowerCase(java.util.Locale.ROOT)
+            .replaceFirst("^0+(?=.)", "");
         String reason = ask("Reason");
-        var auth = new java.util.LinkedHashMap<String, String>(Map.of("serial", serial));
-        auth.putAll(signer().sign("certificate_revocation", orderedMap("serial", serial)));
+        var auth = new java.util.LinkedHashMap<String, String>(
+            Map.of("serial", serial)
+        );
+        auth.putAll(
+            signer().sign(
+                "certificate_revocation",
+                orderedMap("serial", serial)
+            )
+        );
         System.out.print("Auth server: ");
         print(client().postJson("/auth/revoke-certificate", json(auth)));
-        var cases = new java.util.LinkedHashMap<String, String>(Map.of("serial", serial, "reason", reason));
-        cases.putAll(signer().sign("certificate_revocation", orderedMap("serial", serial)));
+        var cases = new java.util.LinkedHashMap<String, String>(
+            Map.of("serial", serial, "reason", reason)
+        );
+        cases.putAll(
+            signer().sign(
+                "certificate_revocation",
+                orderedMap("serial", serial)
+            )
+        );
         System.out.print("Case Manager: ");
         print(client().postJson("/cases/revoke-certificate", json(cases)));
     }
 
     /** Sent with the evidence, so the Case Manager can check that it received the same bytes. */
-    private static String sha256(Path file) throws IOException, GeneralSecurityException {
+    private static String sha256(Path file)
+        throws IOException, GeneralSecurityException
+    {
         var digest = MessageDigest.getInstance("SHA-256");
-        try (var in = new DigestInputStream(Files.newInputStream(file), digest)) {
+        try (
+            var in = new DigestInputStream(Files.newInputStream(file), digest)
+        ) {
             in.transferTo(OutputStream.nullOutputStream());
         }
         return HexFormat.of().formatHex(digest.digest());
@@ -338,7 +512,9 @@ public class EmployeeCliApp {
     }
 
     /** Case ids travel only in request bodies, never in URLs, which end up in logs. */
-    private void postCaseId(String route) throws IOException, GeneralSecurityException, InterruptedException {
+    private void postCaseId(String route)
+        throws IOException, GeneralSecurityException, InterruptedException
+    {
         String body = json(Map.of("caseId", ask("Case id")));
         print(client().postJson(route, body));
     }

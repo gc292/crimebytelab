@@ -1,23 +1,77 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version="1.0" encoding="UTF-8" ?>
 <mxfile host="app.diagrams.net">
   <diagram name="Página-1" id="6C5SJzQ06DtR38MTioMz">
-    <mxGraphModel dx="1415" dy="811" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+    <mxGraphModel
+            dx="1415"
+            dy="811"
+            grid="1"
+            gridSize="10"
+            guides="1"
+            tooltips="1"
+            connect="1"
+            arrows="1"
+            fold="1"
+            page="1"
+            pageScale="1"
+            pageWidth="1169"
+            pageHeight="827"
+            math="0"
+            shadow="0"
+        >
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="group-yellow" parent="1" style="rounded=1;arcSize=20;whiteSpace=wrap;html=1;fillColor=#FFD700;fillOpacity=25;strokeColor=#FFD700;strokeWidth=2;dashed=1;" value="" vertex="1">
+        <mxCell
+                    id="group-yellow"
+                    parent="1"
+                    style="rounded=1;arcSize=20;whiteSpace=wrap;html=1;fillColor=#FFD700;fillOpacity=25;strokeColor=#FFD700;strokeWidth=2;dashed=1;"
+                    value=""
+                    vertex="1"
+                >
           <mxGeometry height="210" width="470" x="190" y="315" as="geometry" />
         </mxCell>
-        <mxCell id="NPTkpR2RGBhZCt4I5mPn-1" parent="1" style="sketch=0;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeColor=#ffffff;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;shape=mxgraph.cisco.buildings.generic_building;labelPerimeter=1;" value="CrimeByte&lt;span style=&quot;background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;Lab&lt;/span&gt;" vertex="1">
+        <mxCell
+                    id="NPTkpR2RGBhZCt4I5mPn-1"
+                    parent="1"
+                    style="sketch=0;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeColor=#ffffff;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;shape=mxgraph.cisco.buildings.generic_building;labelPerimeter=1;"
+                    value="CrimeByte&lt;span style=&quot;background-color: transparent; color: light-dark(#000000, var(--ge-light-color, #ffffff));&quot;&gt;Lab&lt;/span&gt;"
+                    vertex="1"
+                >
           <mxGeometry height="140" width="90" x="540" y="340" as="geometry" />
         </mxCell>
-        <mxCell id="NPTkpR2RGBhZCt4I5mPn-5" edge="1" parent="1" source="NPTkpR2RGBhZCt4I5mPn-2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;endArrow=classic;endFill=1;startArrow=classic;startFill=1;" target="NPTkpR2RGBhZCt4I5mPn-1">
+        <mxCell
+                    id="NPTkpR2RGBhZCt4I5mPn-5"
+                    edge="1"
+                    parent="1"
+                    source="NPTkpR2RGBhZCt4I5mPn-2"
+                    style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;endArrow=classic;endFill=1;startArrow=classic;startFill=1;"
+                    target="NPTkpR2RGBhZCt4I5mPn-1"
+                >
           <mxGeometry relative="1" x="0.003" as="geometry" />
         </mxCell>
-        <mxCell id="NPTkpR2RGBhZCt4I5mPn-2" parent="1" style="sketch=0;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeColor=#ffffff;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;shape=mxgraph.cisco.buildings.generic_building;labelPerimeter=1;" value="UNIC" vertex="1">
-          <mxGeometry height="136" width="90" x="540" y="580.0000000000001" as="geometry" />
+        <mxCell
+                    id="NPTkpR2RGBhZCt4I5mPn-2"
+                    parent="1"
+                    style="sketch=0;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeColor=#ffffff;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;shape=mxgraph.cisco.buildings.generic_building;labelPerimeter=1;"
+                    value="UNIC"
+                    vertex="1"
+                >
+          <mxGeometry
+                        height="136"
+                        width="90"
+                        x="540"
+                        y="580.0000000000001"
+                        as="geometry"
+                    />
         </mxCell>
-        <mxCell id="WvCwm9jBxi4LnvzaaL65-2" edge="1" parent="1" source="NPTkpR2RGBhZCt4I5mPn-3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;startArrow=classic;startFill=1;" target="NPTkpR2RGBhZCt4I5mPn-1">
+        <mxCell
+                    id="WvCwm9jBxi4LnvzaaL65-2"
+                    edge="1"
+                    parent="1"
+                    source="NPTkpR2RGBhZCt4I5mPn-3"
+                    style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;startArrow=classic;startFill=1;"
+                    target="NPTkpR2RGBhZCt4I5mPn-1"
+                >
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
               <mxPoint x="740" y="410" />
@@ -25,10 +79,29 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="NPTkpR2RGBhZCt4I5mPn-3" parent="1" style="sketch=0;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeColor=#ffffff;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;shape=mxgraph.cisco.buildings.generic_building;labelPerimeter=1;" value="PGJ" vertex="1">
-          <mxGeometry height="136" width="90" x="890" y="300.0000000000001" as="geometry" />
+        <mxCell
+                    id="NPTkpR2RGBhZCt4I5mPn-3"
+                    parent="1"
+                    style="sketch=0;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeColor=#ffffff;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;shape=mxgraph.cisco.buildings.generic_building;labelPerimeter=1;"
+                    value="PGJ"
+                    vertex="1"
+                >
+          <mxGeometry
+                        height="136"
+                        width="90"
+                        x="890"
+                        y="300.0000000000001"
+                        as="geometry"
+                    />
         </mxCell>
-        <mxCell id="WvCwm9jBxi4LnvzaaL65-1" edge="1" parent="1" source="NPTkpR2RGBhZCt4I5mPn-4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;startArrow=classic;startFill=1;" target="NPTkpR2RGBhZCt4I5mPn-1">
+        <mxCell
+                    id="WvCwm9jBxi4LnvzaaL65-1"
+                    edge="1"
+                    parent="1"
+                    source="NPTkpR2RGBhZCt4I5mPn-4"
+                    style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;startArrow=classic;startFill=1;"
+                    target="NPTkpR2RGBhZCt4I5mPn-1"
+                >
           <mxGeometry relative="1" x="0.4207" as="geometry">
             <Array as="points">
               <mxPoint x="705" y="590" />
@@ -36,19 +109,63 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="NPTkpR2RGBhZCt4I5mPn-4" parent="1" style="sketch=0;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeColor=#ffffff;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;shape=mxgraph.cisco.buildings.generic_building;labelPerimeter=1;" value="TJNC" vertex="1">
-          <mxGeometry height="136" width="90" x="880" y="480.0000000000001" as="geometry" />
+        <mxCell
+                    id="NPTkpR2RGBhZCt4I5mPn-4"
+                    parent="1"
+                    style="sketch=0;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeColor=#ffffff;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;shape=mxgraph.cisco.buildings.generic_building;labelPerimeter=1;"
+                    value="TJNC"
+                    vertex="1"
+                >
+          <mxGeometry
+                        height="136"
+                        width="90"
+                        x="880"
+                        y="480.0000000000001"
+                        as="geometry"
+                    />
         </mxCell>
-        <mxCell id="NPTkpR2RGBhZCt4I5mPn-9" edge="1" parent="1" source="NPTkpR2RGBhZCt4I5mPn-8" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;startArrow=classic;startFill=1;" target="NPTkpR2RGBhZCt4I5mPn-1">
+        <mxCell
+                    id="NPTkpR2RGBhZCt4I5mPn-9"
+                    edge="1"
+                    parent="1"
+                    source="NPTkpR2RGBhZCt4I5mPn-8"
+                    style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;startArrow=classic;startFill=1;"
+                    target="NPTkpR2RGBhZCt4I5mPn-1"
+                >
           <mxGeometry relative="1" x="0.0015" as="geometry" />
         </mxCell>
-        <mxCell id="NPTkpR2RGBhZCt4I5mPn-8" parent="1" style="sketch=0;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeColor=#ffffff;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;shape=mxgraph.cisco.buildings.generic_building;labelPerimeter=1;" value="Private Companies" vertex="1">
-          <mxGeometry height="136" width="90" x="540" y="120.00000000000011" as="geometry" />
+        <mxCell
+                    id="NPTkpR2RGBhZCt4I5mPn-8"
+                    parent="1"
+                    style="sketch=0;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeColor=#ffffff;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;shape=mxgraph.cisco.buildings.generic_building;labelPerimeter=1;"
+                    value="Private Companies"
+                    vertex="1"
+                >
+          <mxGeometry
+                        height="136"
+                        width="90"
+                        x="540"
+                        y="120.00000000000011"
+                        as="geometry"
+                    />
         </mxCell>
-        <mxCell id="NPTkpR2RGBhZCt4I5mPn-11" edge="1" parent="1" source="NPTkpR2RGBhZCt4I5mPn-10" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;" target="NPTkpR2RGBhZCt4I5mPn-1">
+        <mxCell
+                    id="NPTkpR2RGBhZCt4I5mPn-11"
+                    edge="1"
+                    parent="1"
+                    source="NPTkpR2RGBhZCt4I5mPn-10"
+                    style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;"
+                    target="NPTkpR2RGBhZCt4I5mPn-1"
+                >
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="NPTkpR2RGBhZCt4I5mPn-10" parent="1" style="strokeColor=#ffffff;sketch=0;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;shape=mxgraph.cisco.people.pc_man;labelPerimeter=1;" value="Employees&lt;div&gt;&lt;br&gt;&lt;/div&gt;" vertex="1">
+        <mxCell
+                    id="NPTkpR2RGBhZCt4I5mPn-10"
+                    parent="1"
+                    style="strokeColor=#ffffff;sketch=0;html=1;pointerEvents=1;dashed=0;fillColor=#036897;strokeWidth=2;verticalLabelPosition=bottom;verticalAlign=top;align=center;outlineConnect=0;shape=mxgraph.cisco.people.pc_man;labelPerimeter=1;"
+                    value="Employees&lt;div&gt;&lt;br&gt;&lt;/div&gt;"
+                    vertex="1"
+                >
           <mxGeometry height="84" width="64" x="230" y="368" as="geometry" />
         </mxCell>
       </root>

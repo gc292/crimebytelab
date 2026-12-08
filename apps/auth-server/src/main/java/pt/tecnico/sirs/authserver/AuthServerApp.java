@@ -5,9 +5,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.javalin.Javalin;
 import io.javalin.http.Context;
-import pt.tecnico.sirs.common.StatementVerifier;
-import pt.tecnico.sirs.common.Tls;
-
 import java.io.IOException;
 import java.security.cert.X509Certificate;
 import java.time.Clock;
@@ -15,6 +12,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
+import pt.tecnico.sirs.common.StatementVerifier;
+import pt.tecnico.sirs.common.Tls;
 
 /**
  * Logs users in and issues their tokens: a short-lived access token (JWT) and a refresh token to get the
@@ -35,7 +34,8 @@ import java.util.UUID;
  */
 public class AuthServerApp {
 
-    private static final String ALLOWED_CLIENT = "CN=employee-ui-server,O=CrimeByteLab";
+    private static final String ALLOWED_CLIENT =
+        "CN=employee-ui-server,O=CrimeByteLab";
     private static final String SERVER_NAME = "auth-server";
     private static final ObjectMapper JSON = new ObjectMapper();
     // as long as the longest session of the UI server
@@ -43,24 +43,44 @@ public class AuthServerApp {
 
     private final AuthState state = AuthState.fromEnvironment();
     private final UserStore users = new UserStore(Clock.systemUTC(), state);
-    private final RefreshTokens refreshTokens = new RefreshTokens(Clock.systemUTC(), SESSION_LIFETIME);
+    private final RefreshTokens refreshTokens = new RefreshTokens(
+        Clock.systemUTC(),
+        SESSION_LIFETIME
+    );
     private final TokenIssuer accessTokens = new TokenIssuer();
     private final Challenges challenges = new Challenges(Clock.systemUTC());
     private final UsedNonces usedNonces = new UsedNonces(Clock.systemUTC());
-    private final StatementVerifier signatures = StatementVerifier.fromEnvironment();
+    private final StatementVerifier signatures =
+        StatementVerifier.fromEnvironment();
 
     public static void main(String[] args) {
         var app = new AuthServerApp();
         Javalin.create(config -> {
             Tls.listen(config);
-            config.routes.get("/health", ctx -> ctx.json(Map.of("service", "auth-server", "status", "ok")));
-            config.routes.post("/challenge", ctx -> app.fromUiServer(ctx, app::challenge));
-            config.routes.post("/login", ctx -> app.fromUiServer(ctx, app::login));
-            config.routes.post("/refresh", ctx -> app.fromUiServer(ctx, app::refresh));
-            config.routes.post("/logout", ctx -> app.fromUiServer(ctx, app::logout));
-            config.routes.post("/accounts/disable", ctx -> app.fromUiServer(ctx, app::disableAccount));
-            config.routes.post("/accounts/enable", ctx -> app.fromUiServer(ctx, app::enableAccount));
-            config.routes.post("/certificates/revoke", ctx -> app.fromUiServer(ctx, app::revokeCertificate));
+            config.routes.get("/health", ctx ->
+                ctx.json(Map.of("service", "auth-server", "status", "ok"))
+            );
+            config.routes.post("/challenge", ctx ->
+                app.fromUiServer(ctx, app::challenge)
+            );
+            config.routes.post("/login", ctx ->
+                app.fromUiServer(ctx, app::login)
+            );
+            config.routes.post("/refresh", ctx ->
+                app.fromUiServer(ctx, app::refresh)
+            );
+            config.routes.post("/logout", ctx ->
+                app.fromUiServer(ctx, app::logout)
+            );
+            config.routes.post("/accounts/disable", ctx ->
+                app.fromUiServer(ctx, app::disableAccount)
+            );
+            config.routes.post("/accounts/enable", ctx ->
+                app.fromUiServer(ctx, app::enableAccount)
+            );
+            config.routes.post("/certificates/revoke", ctx ->
+                app.fromUiServer(ctx, app::revokeCertificate)
+            );
         }).start();
     }
 
@@ -70,8 +90,13 @@ public class AuthServerApp {
 
     /** mTLS accepts every certificate of the Infra CA, so the caller is checked here too. */
     private void fromUiServer(Context ctx, Request request) {
-        var chain = (X509Certificate[]) ctx.req().getAttribute("jakarta.servlet.request.X509Certificate");
-        if (chain == null || !chain[0].getSubjectX500Principal().getName().equals(ALLOWED_CLIENT)) {
+        var chain = (X509Certificate[]) ctx
+            .req()
+            .getAttribute("jakarta.servlet.request.X509Certificate");
+        if (
+            chain == null ||
+            !chain[0].getSubjectX500Principal().getName().equals(ALLOWED_CLIENT)
+        ) {
             ctx.status(403).json(Map.of("error", "not allowed"));
             return;
         }
@@ -90,13 +115,24 @@ public class AuthServerApp {
     /** A nonce for this user name. The same answer for every name, so it does not tell which accounts exist. */
     private void challenge(Context ctx, JsonNode body) {
         String username = body.path("username").asText("");
-        String nonce = username.isBlank() || username.length() > 64 ? null : challenges.issue(username);
+        String nonce =
+            username.isBlank() || username.length() > 64
+                ? null
+                : challenges.issue(username);
         if (nonce == null) {
             ctx.status(400).json(Map.of("error", "no challenge available"));
             return;
         }
-        ctx.json(Map.of("server", SERVER_NAME, "serverNonce", nonce,
-                "expiresIn", Challenges.LIFETIME.toSeconds()));
+        ctx.json(
+            Map.of(
+                "server",
+                SERVER_NAME,
+                "serverNonce",
+                nonce,
+                "expiresIn",
+                Challenges.LIFETIME.toSeconds()
+            )
+        );
     }
 
     private void login(Context ctx, JsonNode body) {
@@ -108,7 +144,10 @@ public class AuthServerApp {
         // The nonce is used up whatever follows. Without a valid one the password is not even tried (a name
         // that no account has makes the check take as long, without counting against anyone).
         boolean challenged = challenges.consume(serverNonce, username);
-        var user = users.authenticate(challenged ? username : "\u0000", password);
+        var user = users.authenticate(
+            challenged ? username : "\u0000",
+            password
+        );
 
         String failure = null;
         if (!challenged) {
@@ -119,11 +158,27 @@ public class AuthServerApp {
             failure = "client_nonce";
         } else {
             try {
-                var signed = signatures.verify(text(body, "statement"), text(body, "signature"),
-                        text(body, "certificate"), "login", UUID.fromString(user.get().id()),
-                        Map.of("server", SERVER_NAME, "server_nonce", serverNonce, "client_nonce", clientNonce),
-                        Instant.now());
-                if (state.isRevoked(StatementVerifier.serialOf(signed.certificate()))) {
+                var signed = signatures.verify(
+                    text(body, "statement"),
+                    text(body, "signature"),
+                    text(body, "certificate"),
+                    "login",
+                    UUID.fromString(user.get().id()),
+                    Map.of(
+                        "server",
+                        SERVER_NAME,
+                        "server_nonce",
+                        serverNonce,
+                        "client_nonce",
+                        clientNonce
+                    ),
+                    Instant.now()
+                );
+                if (
+                    state.isRevoked(
+                        StatementVerifier.serialOf(signed.certificate())
+                    )
+                ) {
                     failure = "certificate_revoked";
                 }
             } catch (StatementVerifier.Rejected e) {
@@ -141,7 +196,9 @@ public class AuthServerApp {
     }
 
     private void refresh(Context ctx, JsonNode body) {
-        var rotated = refreshTokens.rotate(body.path("refreshToken").asText(""));
+        var rotated = refreshTokens.rotate(
+            body.path("refreshToken").asText("")
+        );
         if (rotated.isEmpty()) {
             log(ctx, "refresh_refused", "?");
             ctx.status(401).json(Map.of("error", "invalid refresh token"));
@@ -150,7 +207,11 @@ public class AuthServerApp {
         if (users.isDisabled(rotated.get().user().id())) {
             // disabled after this login began: the next token is not issued
             refreshTokens.revokeUser(rotated.get().user().id());
-            log(ctx, "refresh_refused_disabled", rotated.get().user().username());
+            log(
+                ctx,
+                "refresh_refused_disabled",
+                rotated.get().user().username()
+            );
             ctx.status(401).json(Map.of("error", "invalid refresh token"));
             return;
         }
@@ -159,30 +220,52 @@ public class AuthServerApp {
     }
 
     private void logout(Context ctx, JsonNode body) {
-        refreshTokens.revoke(body.path("refreshToken").asText(""))
-                .ifPresent(user -> log(ctx, "logout", user.username()));
+        refreshTokens
+            .revoke(body.path("refreshToken").asText(""))
+            .ifPresent(user -> log(ctx, "logout", user.username()));
         ctx.status(204);
     }
 
-    private void reply(Context ctx, UserStore.User user, String refreshToken, String... amr) {
-        ctx.json(Map.of(
-                "userId", user.id(),
-                "role", user.role(),
-                "accessToken", accessTokens.issue(user.id(), user.role(), amr),
-                "accessExpiresIn", accessTokens.lifetime.toSeconds(),
-                "refreshToken", refreshToken));
+    private void reply(
+        Context ctx,
+        UserStore.User user,
+        String refreshToken,
+        String... amr
+    ) {
+        ctx.json(
+            Map.of(
+                "userId",
+                user.id(),
+                "role",
+                user.role(),
+                "accessToken",
+                accessTokens.issue(user.id(), user.role(), amr),
+                "accessExpiresIn",
+                accessTokens.lifetime.toSeconds(),
+                "refreshToken",
+                refreshToken
+            )
+        );
     }
 
     // ------------------------------------------------------- manager commands
 
     /** What a manager's command needs, once it has been checked. */
-    private record Manager(DecodedJWT token, StatementVerifier.Verified signed) { }
+    private record Manager(
+        DecodedJWT token,
+        StatementVerifier.Verified signed
+    ) {}
 
     /**
      * A command only a manager may give, and only signed: the access token says who asks and that they are a
      * manager, and the signed statement says exactly what they ask for. Returns null after answering the refusal.
      */
-    private Manager managerCommand(Context ctx, JsonNode body, String action, Map<String, String> expected) {
+    private Manager managerCommand(
+        Context ctx,
+        JsonNode body,
+        String action,
+        Map<String, String> expected
+    ) {
         var token = accessTokens.verify(ctx.header("Authorization"));
         if (token.isEmpty()) {
             ctx.status(401).json(Map.of("error", "invalid token"));
@@ -194,13 +277,30 @@ public class AuthServerApp {
             return null;
         }
         try {
-            var signed = signatures.verify(text(body, "statement"), text(body, "signature"), text(body, "certificate"),
-                    action, UUID.fromString(token.get().getSubject()), expected, Instant.now());
-            if (state.isRevoked(StatementVerifier.serialOf(signed.certificate()))) {
-                throw new StatementVerifier.Rejected(403, "this certificate has been revoked");
+            var signed = signatures.verify(
+                text(body, "statement"),
+                text(body, "signature"),
+                text(body, "certificate"),
+                action,
+                UUID.fromString(token.get().getSubject()),
+                expected,
+                Instant.now()
+            );
+            if (
+                state.isRevoked(
+                    StatementVerifier.serialOf(signed.certificate())
+                )
+            ) {
+                throw new StatementVerifier.Rejected(
+                    403,
+                    "this certificate has been revoked"
+                );
             }
             if (!usedNonces.firstUse(signed.nonce())) {
-                throw new StatementVerifier.Rejected(409, "this signed statement has already been used");
+                throw new StatementVerifier.Rejected(
+                    409,
+                    "this signed statement has already been used"
+                );
             }
             return new Manager(token.get(), signed);
         } catch (StatementVerifier.Rejected e) {
@@ -218,12 +318,19 @@ public class AuthServerApp {
         changeAccount(ctx, body, "account_enable", false);
     }
 
-    private void changeAccount(Context ctx, JsonNode body, String action, boolean disable) {
+    private void changeAccount(
+        Context ctx,
+        JsonNode body,
+        String action,
+        boolean disable
+    ) {
         String userId = body.path("userId").asText("");
         try {
             UUID.fromString(userId);
         } catch (IllegalArgumentException e) {
-            ctx.status(400).json(Map.of("error", "userId must be a user id (UUID)"));
+            ctx.status(400).json(
+                Map.of("error", "userId must be a user id (UUID)")
+            );
             return;
         }
         var manager = managerCommand(ctx, body, action, Map.of("user", userId));
@@ -236,7 +343,9 @@ public class AuthServerApp {
         }
         if (disable && userId.equals(manager.token().getSubject())) {
             // nobody could undo it
-            ctx.status(400).json(Map.of("error", "a manager cannot disable their own account"));
+            ctx.status(400).json(
+                Map.of("error", "a manager cannot disable their own account")
+            );
             return;
         }
         try {
@@ -257,10 +366,20 @@ public class AuthServerApp {
     private void revokeCertificate(Context ctx, JsonNode body) {
         String serial = body.path("serial").asText("");
         if (!serial.matches("[0-9a-f]{1,64}")) {
-            ctx.status(400).json(Map.of("error", "serial must be lower-case hexadecimal, without leading zeros"));
+            ctx.status(400).json(
+                Map.of(
+                    "error",
+                    "serial must be lower-case hexadecimal, without leading zeros"
+                )
+            );
             return;
         }
-        var manager = managerCommand(ctx, body, "certificate_revocation", Map.of("serial", serial));
+        var manager = managerCommand(
+            ctx,
+            body,
+            "certificate_revocation",
+            Map.of("serial", serial)
+        );
         if (manager == null) {
             return;
         }
@@ -272,8 +391,14 @@ public class AuthServerApp {
             ctx.status(500).json(Map.of("error", "internal error"));
             return;
         }
-        log(ctx, "certificate_revoked_by_" + manager.token().getSubject(), serial);
-        ctx.json(Map.of("serial", serial, "revoked", true, "alreadyRevoked", !added));
+        log(
+            ctx,
+            "certificate_revoked_by_" + manager.token().getSubject(),
+            serial
+        );
+        ctx.json(
+            Map.of("serial", serial, "revoked", true, "alreadyRevoked", !added)
+        );
     }
 
     private static String text(JsonNode body, String name) {
@@ -284,8 +409,18 @@ public class AuthServerApp {
     /** Authentication events. The username is as typed, so it is cleaned before printing. */
     private static void log(Context ctx, String event, String username) {
         String name = username.replaceAll("[^A-Za-z0-9._?-]", "_");
-        String origin = String.valueOf(ctx.header("X-Client-Origin")).replaceAll("[^0-9A-Fa-f.:\\[\\]]", "_");
-        System.out.println("AUTH " + Instant.now() + " " + event + " user="
-                + name.substring(0, Math.min(64, name.length())) + " origin=" + origin);
+        String origin = String.valueOf(
+            ctx.header("X-Client-Origin")
+        ).replaceAll("[^0-9A-Fa-f.:\\[\\]]", "_");
+        System.out.println(
+            "AUTH " +
+                Instant.now() +
+                " " +
+                event +
+                " user=" +
+                name.substring(0, Math.min(64, name.length())) +
+                " origin=" +
+                origin
+        );
     }
 }

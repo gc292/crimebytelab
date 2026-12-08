@@ -34,7 +34,12 @@ final class EvidenceStore {
     }
 
     static EvidenceStore fromEnvironment() {
-        var directory = Path.of(System.getenv().getOrDefault("EVIDENCE_DIR", "/var/lib/crimebytelab/evidence"));
+        var directory = Path.of(
+            System.getenv().getOrDefault(
+                "EVIDENCE_DIR",
+                "/var/lib/crimebytelab/evidence"
+            )
+        );
         try {
             Files.createDirectories(directory);
         } catch (IOException e) {
@@ -47,20 +52,38 @@ final class EvidenceStore {
      * Encrypts the content to disk. Empty, and nothing kept, if its SHA-256 is not the
      * expected one; otherwise its size.
      */
-    OptionalLong store(InputStream content, byte[] key, UUID caseId, UUID evidenceId, byte[] expectedHash)
-            throws IOException, GeneralSecurityException {
+    OptionalLong store(
+        InputStream content,
+        byte[] key,
+        UUID caseId,
+        UUID evidenceId,
+        byte[] expectedHash
+    ) throws IOException, GeneralSecurityException {
         var iv = new byte[IV_BYTES];
         random.nextBytes(iv);
         var cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, iv));
-        cipher.updateAAD((caseId + "|" + evidenceId + "|" + HexFormat.of().formatHex(expectedHash))
-                .getBytes(StandardCharsets.US_ASCII));
+        cipher.init(
+            Cipher.ENCRYPT_MODE,
+            new SecretKeySpec(key, "AES"),
+            new GCMParameterSpec(128, iv)
+        );
+        cipher.updateAAD(
+            (
+                caseId +
+                "|" +
+                evidenceId +
+                "|" +
+                HexFormat.of().formatHex(expectedHash)
+            ).getBytes(StandardCharsets.US_ASCII)
+        );
         var digest = MessageDigest.getInstance("SHA-256");
 
         Path file = file(evidenceId);
         boolean keep = false;
         long size = 0;
-        try (var out = Files.newOutputStream(file, StandardOpenOption.CREATE_NEW)) {
+        try (
+            var out = Files.newOutputStream(file, StandardOpenOption.CREATE_NEW)
+        ) {
             out.write(iv);
             var buffer = new byte[64 * 1024];
             for (int read; (read = content.read(buffer)) != -1; ) {
@@ -87,16 +110,27 @@ final class EvidenceStore {
      * file is held in memory, so that no byte is released before the tag has been checked.
      */
     byte[] read(UUID evidenceId, byte[] key, UUID caseId, byte[] expectedHash)
-            throws IOException, GeneralSecurityException {
+        throws IOException, GeneralSecurityException
+    {
         byte[] file = Files.readAllBytes(file(evidenceId));
         if (file.length < IV_BYTES + 16) {
             throw new GeneralSecurityException("the file is too short");
         }
         var cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"),
-                new GCMParameterSpec(128, file, 0, IV_BYTES));
-        cipher.updateAAD((caseId + "|" + evidenceId + "|" + HexFormat.of().formatHex(expectedHash))
-                .getBytes(StandardCharsets.US_ASCII));
+        cipher.init(
+            Cipher.DECRYPT_MODE,
+            new SecretKeySpec(key, "AES"),
+            new GCMParameterSpec(128, file, 0, IV_BYTES)
+        );
+        cipher.updateAAD(
+            (
+                caseId +
+                "|" +
+                evidenceId +
+                "|" +
+                HexFormat.of().formatHex(expectedHash)
+            ).getBytes(StandardCharsets.US_ASCII)
+        );
         return cipher.doFinal(file, IV_BYTES, file.length - IV_BYTES);
     }
 
