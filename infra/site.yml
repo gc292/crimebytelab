@@ -9,9 +9,9 @@
       internal-firewall: [iptables-persistent]
       auth-server: [openjdk-21-jre-headless, iptables-persistent]
       # postgresql-client-16 (psql) is to test the connection to the database from here
-      case-manager-server: [openjdk-21-jre-headless, postgresql-client-16]
-      key-vault: [openjdk-21-jre-headless]
-      case-manager-database: [postgresql-16]
+      case-manager-server: [openjdk-21-jre-headless, postgresql-client-16, iptables-persistent]
+      key-vault: [openjdk-21-jre-headless, iptables-persistent]
+      case-manager-database: [postgresql-16, iptables-persistent]
   tasks:
     - name: Update installed packages
       ansible.builtin.apt:

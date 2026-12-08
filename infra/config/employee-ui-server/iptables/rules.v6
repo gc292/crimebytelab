@@ -1,6 +1,11 @@
 *filter
 :INPUT ACCEPT [0:0]
-:FORWARD ACCEPT [0:0]
+:FORWARD DROP [0:0]
 :OUTPUT ACCEPT [0:0]
 -A INPUT -i eth1 -j DROP
+-A OUTPUT -o eth1 -j DROP
+-A INPUT -i eth2 -j DROP
+-A OUTPUT -o eth2 -j DROP
+-A INPUT -i wg0 -j DROP
+-A OUTPUT -o wg0 -j DROP
 COMMIT

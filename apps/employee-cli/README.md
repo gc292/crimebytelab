@@ -58,7 +58,7 @@ The session cookie is kept in memory, so leaving the program discards it.
 
 ## Signed actions
 
-The login, `assign-case`, `remove-case-access`, `upload-evidence`, `disable-account`, `enable-account` and `revoke-certificate` are signed with the user's own key, and the servers refuse them without a valid signature. The login is signed in two steps: the Auth server gives a nonce, and the CLI signs it together with a nonce of its own and the server's name, then sends the signature with the password. The key is in a PKCS12 file made by `make pki` (`pki/employees/<user id>/signing.p12`, with its password in `signing.env`).
+The login, `assign-case`, `remove-case-access`, `upload-evidence`, `download-evidence`, `disable-account`, `enable-account` and `revoke-certificate` are signed with the user's own key, and the servers refuse them without a valid signature. The login is signed in two steps: the Auth server gives a nonce, and the CLI signs it together with a nonce of its own and the server's name, then sends the signature with the password. The key is in a PKCS12 file made by `make pki` (`pki/employees/<user id>/signing.p12`, with its password in `signing.env`).
 
 | Environment variable | Default                                                                                                                                                                              |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

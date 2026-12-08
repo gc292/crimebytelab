@@ -15,11 +15,11 @@ The Employee is the only VM with Xfce and Firefox. Open its console in virt-mana
 
 ## Firewall and routing
 
-Configure routes and firewall rules manually or through per-machine scripts. The package playbook does not change firewall rules. Certificate distribution through Ansible is accepted. The database and Java-service playbooks also configure services; that use of Ansible remains under review. The existing UI firewall script is in `config/employee-ui-server/firewall.sh`. Corporate routing and firewall rules still need to be configured and validated.
+Configure routes and firewall rules manually or through per-machine scripts. The package playbook does not change firewall rules. Certificate distribution through Ansible is accepted. The database and Java-service playbooks also configure services; that use of Ansible remains under review. The existing UI firewall script is in `config/employee-ui-server/firewall.sh`. Corporate routes and application-interface firewall rules have been configured and tested with the Java services. Restrictions on the management plane and the Internal Firewall’s own INPUT/OUTPUT remain deferred.
 
 ## Corporate network scripts
 
-The checked-in configuration reproduces the manual IPv4 forwarding policy: UI `10.10.20.11` may initiate TCP/443 connections to Auth `10.10.40.11` and Case Manager `10.10.50.12`, with established replies only. All other forwarding, including IPv6, is dropped. INPUT and OUTPUT are not hardened by this script; management hardening and the remaining local service firewalls are separate tasks.
+The checked-in configuration reproduces the manual IPv4 forwarding policy: UI `10.10.20.11` may initiate TCP/443 connections to Auth `10.10.40.11` and Case Manager `10.10.50.12`, with established replies only. All other forwarding, including IPv6, is dropped. INPUT and OUTPUT are not hardened by this script; management and the firewall’s own INPUT/OUTPUT hardening are separate tasks.
 
 Install packages first with `make deps VM=internal-firewall`. On fresh VMs, Vagrant mounts each machine's configuration at `/mnt/crimebytelab-config`. For VMs created before their configuration directories existed, run `vagrant reload <machine>` to create the mount; temporary routes and rules are lost on reboot until the scripts below have been applied.
 
@@ -34,13 +34,27 @@ Run inside each VM with sudo:
 
 The firewall script also supports `--check` without applying changes. It installs the validated rule files in `/etc/iptables`, loads them with `iptables-restore` and enables `netfilter-persistent` for boot. These rules reproduce the manual setup tested on the Internal Firewall: TCP/443 reached both managers and TCP/22 was dropped. A refused TCP/443 connection confirms reachability, not a running HTTPS service.
 
-Route scripts use the manually tested `ip route replace` commands. Run them after each boot; they do not install Netplan files. Use `vagrant reload <machine>` to reboot with shared-folder remounting; a plain guest reboot may leave `/mnt/crimebytelab-config` unmounted. The Internal Firewall script installs and applies `sysctl/60-crimebytelab-forwarding.conf`, matching the manually configured file, to persist IPv4 forwarding and keep IPv6 forwarding disabled. VM checks confirmed that filtering and forwarding settings survive reboot. Corporate routes disappear and were reapplied successfully with the route scripts. Afterwards, UI-to-manager TCP/443 reached both destinations (connection refused because no HTTPS service was listening), TCP/22 timed out and incremented the firewall DROP counter, and new manager-to-UI TCP/443 connections were blocked. This validates the tested network paths, not application HTTPS or full network isolation.
+Route scripts use the manually tested `ip route replace` commands. Run them after each boot; they do not install Netplan files. Use `vagrant reload <machine>` to reboot with shared-folder remounting; a plain guest reboot may leave `/mnt/crimebytelab-config` unmounted. The Internal Firewall script installs and applies `sysctl/60-crimebytelab-forwarding.conf`, matching the manually configured file, to persist IPv4 forwarding and keep IPv6 forwarding disabled. VM checks confirmed that filtering and forwarding settings survive reboot. Corporate routes disappear and were reapplied successfully with the route scripts. Afterwards, UI-to-manager TCP/443 reached both destinations (connection refused because no HTTPS service was listening), TCP/22 timed out and incremented the firewall DROP counter, and new manager-to-UI TCP/443 connections were blocked. These were the initial transport checks. The later Java workflow validation exercised the same paths with mTLS, signed requests and real PostgreSQL/Vault services; management isolation is still incomplete.
 
 ## Auth local firewall
 
 The manually tested Auth rules are exported in `config/auth-server/iptables/`. On `eth1`, they accept only UI `10.10.20.11` to Auth `10.10.40.11:443` and established replies. Other input/output on that interface, IPv6 and forwarding are blocked. The management interface remains unrestricted pending separate hardening.
 
 Install `iptables-persistent` (`make deps VM=auth-server` installs this dependency), then run `sudo bash /mnt/crimebytelab-config/firewall.sh` inside Auth. `--check` validates without applying. The script installs the exported files and enables boot loading. The Auth rules were confirmed after reboot: netfilter-persistent was active and the rules were unchanged. After manually reapplying its route, UI-to-Auth TCP/443 remained reachable; the earlier outbound test confirmed that Auth-initiated connections are dropped. The HTTPS service itself and management-interface restrictions remain unvalidated.
+
+## Case Manager local firewall
+
+The exported rules in `config/case-manager-server/iptables/` allow UI `10.10.20.11` to reach `10.10.50.12:443` and receive replies. The Case Manager may initiate TCP connections to Case DB `10.10.50.22:5432` and Key Vault `10.10.50.32:443`, accepting established replies only. Other application-interface traffic and forwarding, including IPv6, are blocked; management hardening remains pending.
+
+Install `iptables-persistent` (`make deps VM=case-manager-server` includes it), then run `sudo bash /mnt/crimebytelab-config/firewall.sh`. The script supports `--check`, installs the exported rules and enables boot loading. UI reachability and blocking of Case Manager-initiated UI connections were manually checked. Reboot persistence was verified: IPv4/IPv6 rules remained loaded, netfilter-persistent was active and the script passed --check. After reapplying the route, UI-to-Case Manager TCP/443 remained reachable (connection refused without an HTTPS listener), while new Case Manager-to-UI TCP/443 connections timed out. The Case Manager-to-DB/Vault TCP paths were subsequently tested with temporary listeners; real PostgreSQL TLS and Java Vault mTLS were subsequently exercised by signed uploads/downloads through the Java applications.
+
+## Case DB and Vault local firewalls
+
+The configuration is in `config/case-manager-database/` and `config/key-vault/`. Both use `eth1` for the application network. Case DB accepts only Case Manager `10.10.50.12` on TCP/5432; Vault accepts only that caller on TCP/443. Replies are allowed, while other input/output on `eth1`, IPv6 on that interface and forwarding are dropped. Management on `eth0` is still unrestricted.
+
+`make deps VM=case-manager-database` and `make deps VM=key-vault` include `iptables-persistent`. Inside each VM run `sudo bash /mnt/crimebytelab-config/firewall.sh`; use `--check` to validate first. Rules are installed in `/etc/iptables` and loaded by `netfilter-persistent` at boot.
+
+Both scripts were applied twice without duplicate rules, and their IPv4/IPv6 rules and boot service were verified after `vagrant reload`. TCP connections from the Case Manager succeeded against temporary listeners; connections from a temporary unauthorized source address were dropped, as confirmed by INPUT counters. New DB/Vault connections to the Case Manager were dropped by OUTPUT rules. Temporary listeners and test-only source rules were removed afterwards. These initial checks validated network filtering. Subsequent Java CLI tests exercised the real PostgreSQL TLS and Vault mTLS paths; see the [validation record](../docs/NETWORK_CONSIDERATIONS.md#current-validation).
 
 ## Manual network checks
 
@@ -115,4 +129,16 @@ AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 ```
 
-Their service deployment remains pending; `make servers` prepares settings but does not install these units. The local test runner explicitly uses ports 9443–9446 on one host and needs no privileged-port capability.
+The units used for Auth, Case Manager and Vault validation are saved under each VM’s `config/<machine>/systemd/` directory. They load `/etc/crimebytelab/tls/keystore.env` and `/etc/crimebytelab/service.env`, run `/opt/crimebytelab/<machine>.jar` as the `crimebytelab` service user, and grant this capability. These services were manually installed for VM validation; `make servers` still only prepares settings and does not install the JARs or units. The local test runner explicitly uses ports 9443–9446 on one host and needs no privileged-port capability.
+
+## UI application firewall
+
+`config/employee-ui-server/firewall.sh` validates `eth1` (`10.10.10.11`) and `eth2` (`10.10.20.11`), loads the saved IPv4/IPv6 rules and installs `sysctl/60-crimebytelab-forwarding.conf` to disable forwarding persistently. Only WireGuard UDP/51820 is allowed on the external interface. Inside `wg0`, only Employee `10.10.90.2` to UI `10.10.90.1:443` and established replies are accepted. On `eth2`, the UI can initiate TCP/443 only to Auth and Case Manager and receive their replies. Other input/output on these application interfaces is dropped; all forwarding is dropped. Management `eth0` remains unrestricted.
+
+The rules and forwarding settings survived reboot; the Java UI service restarted successfully. The Employee Java CLI reached `/health`, while the no-certificate test was refused during the TLS handshake. Full Java flows and blocked-path tests are recorded in the [network matrix](../docs/NETWORK_CONSIDERATIONS.md#current-validation).
+
+## Java validation on the current VMs
+
+The installed Employee CLI wrapper can be run with `vagrant ssh employee -c crimebytelab-cli`. It loads that VM's test TLS stores from `~/java-tls` and personal test signing credentials from `~/signing-test`; these files are not tracked. Generated host credentials stay in `pki/`, and service environment files containing passwords stay on their VMs. The other Java services use the unit files described above, and the UI uses its existing HTTPS setup script and unit. This manual test deployment does not make the under-review service/database playbooks validated provisioning paths.
+
+The full allowed-flow matrix, diagram and Java validation results are in [NETWORK_CONSIDERATIONS.md](../docs/NETWORK_CONSIDERATIONS.md). Management isolation remains open. The post-login issued-at timing issue was corrected in the Case Manager with a two-second tolerance limited to iat, and was regression-tested and checked on the VMs.

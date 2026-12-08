@@ -58,10 +58,13 @@ See the [network considerations](docs/NETWORK_CONSIDERATIONS.md) and [deployment
 
 ## Current state
 
-Only the path from the Employee to the Employee UI works end to end: WireGuard, then mTLS to the Employee UI server, which answers `/health`.
-Deployment of the other Java applications, the case database, and the internal firewall and routing are still pending.
+The Java CLI was tested from the Employee VM through WireGuard and the Java UI, Auth and Case Manager services, with PostgreSQL/TLS and the Java Key Vault on their own VMs. Login, case creation, signed upload/download and integrity checks succeeded. An examiner was refused before assignment and could download the same evidence after assignment. Application-interface firewalls are configured; management-network restrictions remain pending. See the [communication matrix and validation limits](docs/NETWORK_CONSIDERATIONS.md#communication-matrix), including the bounded JWT issued-at clock tolerance and the remaining management-network restrictions.
+
+VM validation is not yet a complete application acceptance test: account disabling, certificate revocation, refresh-token reuse and recovery after service failures still need dedicated end-to-end scenarios. The manually prepared deployment also needs reproduction on clean machines.
 
 ## Setup
+
+The commands below are setup building blocks; they do not yet reproduce the complete manually validated seven-VM deployment automatically. See [deployment notes](infra/README.md) and the remaining clean-deployment validation.
 
 Run these on the host, from the repository root, in this order.
 

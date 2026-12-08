@@ -23,6 +23,85 @@ Vagrant creates the VMs, attaches the interfaces and assigns the addresses. Ansi
 
 Use TLS between machines and give each VM that terminates TLS its own certificate. The WireGuard keys and client mTLS credentials are separate. Links between the applications use mutual TLS; the connection to PostgreSQL uses TLS with a password. The applications listen on loopback unless `BIND` is set to the VM address.
 
+## Communication matrix
+
+The matrix describes **new application connections over the application interfaces**, not replies, loopback or the management network. `BLOCK` means that no such application connection is allowed. Established replies for allowed flows follow the reverse path. WireGuard's outer UDP transport is listed separately below.
+
+| Initiator → destination | Employee | UI | Auth | Case Manager | Case DB | Key Vault |
+| --- | --- | --- | --- | --- | --- | --- |
+| Employee | — | TCP/443 via VPN only | BLOCK | BLOCK | BLOCK | BLOCK |
+| UI | BLOCK | — | TCP/443 | TCP/443 | BLOCK | BLOCK |
+| Auth | BLOCK | BLOCK | — | BLOCK | BLOCK | BLOCK |
+| Case Manager | BLOCK | BLOCK | BLOCK | — | TCP/5432 | TCP/443 |
+| Case DB | BLOCK | BLOCK | BLOCK | BLOCK | — | BLOCK |
+| Key Vault | BLOCK | BLOCK | BLOCK | BLOCK | BLOCK | — |
+
+### Allowed-flow register
+
+| ID | Initiator | Destination | Transport | Protection | Enforcement |
+| --- | --- | --- | --- | --- | --- |
+| VPN-01 | Enrolled WireGuard peer; lab endpoint `10.10.10.10` | UI external `10.10.10.11:51820` | UDP | WireGuard peer keys | UI `eth1` INPUT/OUTPUT. The client's UDP port is dynamic; UI uses source port 51820. |
+| APP-01 | Employee tunnel `10.10.90.2` | UI tunnel `10.10.90.1:443` | TCP | Java mTLS; login/session for application operations | UI `wg0` INPUT/OUTPUT |
+| APP-02 | UI `10.10.20.11` | Auth `10.10.40.11:443` | TCP | Java mTLS; Auth checks the UI identity | UI, Internal Firewall and Auth |
+| APP-03 | UI `10.10.20.11` | Case Manager `10.10.50.12:443` | TCP | Java mTLS, JWT and operation permissions | UI, Internal Firewall and Case Manager |
+| DATA-01 | Case Manager `10.10.50.12` | Case DB `10.10.50.22:5432` | TCP | PostgreSQL TLS, verified server certificate and SCRAM password | Case Manager and Case DB local firewalls; `pg_hba.conf` |
+| KEY-01 | Case Manager `10.10.50.12` | Key Vault `10.10.50.32:443` | TCP | Java mTLS; Vault checks the Case Manager identity | Case Manager and Vault local firewalls |
+
+The Internal Firewall routes APP-02 and APP-03 without terminating TLS. DATA-01 and KEY-01 stay on the Cases subnet, so their local firewalls enforce them. There is no Corporate DB, Session DB or separate Evidence Manager VM in this topology; encrypted evidence files are stored on the Case Manager.
+
+### Blocked paths and limits
+
+- External access to UI TCP/443 or SSH is blocked; only UDP/51820 is exposed on its external interface.
+- Inside the tunnel only Employee-to-UI TCP/443 is accepted. SSH, HTTP and direct VPN transit to Auth, Case Manager, DB and Vault are blocked.
+- The UI application makes its own outbound connections to managers. UI IPv4/IPv6 forwarding is disabled and FORWARD defaults to DROP.
+- UI-to-DB/Vault, Auth-to-Cases, manager-initiated UI connections, DB/Vault-initiated application connections and other unlisted application traffic are blocked.
+- IPv6 traffic on the server application interfaces and IPv6 forwarding are blocked; IPv4 loopback remains available.
+- **Management is a separate, unfinished plane:** all VMs also have `eth0` on `192.168.121.0/24`. It is still unrestricted and can bypass application-network policies. Internal Firewall INPUT/OUTPUT hardening also remains pending. The matrix must not be interpreted as complete VM isolation.
+
+## Diagram
+
+[Open the SVG](../resources/network/topology.svg), [PNG](../resources/network/topology.png) or editable [Graphviz source](../resources/network/topology.dot). The arrows show allowed initiations; responses are implicit. Regenerate with `dot -Tsvg resources/network/topology.dot -o resources/network/topology.svg` (Graphviz).
+
+![Application network topology](../resources/network/topology.svg)
+
 ## Current validation
 
-Earlier VM checks validated the path from the Employee to the Employee UI: WireGuard, then mTLS to the UI server's `/health` (see the [project README](../README.md#test)). Corporate routes and internal-firewall rules were tested on the UI, firewall, Auth and Case Manager VMs: TCP/443 reached both managers, while TCP/22 and manager-initiated connections to the UI were blocked. Filtering and forwarding survived reboot; routes were reapplied manually. The Auth local application-interface rules were also tested and survived reboot. Remaining local firewalls, management restrictions and deployment of the other services and database are pending. The other application links have only been tested on one host, with `infra/scripts/run-local.sh`. See the [infrastructure guide](../infra/README.md) for the manual WireGuard commands.
+Validated on 2026-12-08 against the current worktree, using the seven Vagrant/libvirt VMs.
+
+The firewall rules were applied on the VMs, repeated without duplicate rules, and verified after reboot. Routes are deliberately reapplied with each VM's `network.sh`. WireGuard credentials are unchanged.
+
+The Java applications were built from the current worktree and installed on separate VMs as non-root systemd services with `CAP_NET_BIND_SERVICE` for TCP/443. The old nginx UI was disabled; the UI now runs the repository's Java service. PostgreSQL 16 runs on the Case DB VM with TLS. Generated test PKI and role passwords remain under git-ignored `pki/`; CA private keys were not distributed. The Employee CLI uses its own stores and test-user signing credentials.
+
+Validated through the Employee VM and WireGuard:
+
+| Check | Observed result |
+| --- | --- |
+| Java UI `/health` with the Employee certificate | HTTP 200 |
+| Java UI without a client certificate | TLS `certificate_required` refusal |
+| Login using password and personal signature | HTTP 200 |
+| Create case and upload signed evidence | HTTP 201; exercised the real Java Auth, Case Manager, Vault and PostgreSQL services |
+| Signed evidence download and integrity check | HTTP 200; downloaded bytes matched the original; integrity check returned true |
+| Examiner without assignment | Access refused; no downloaded file |
+| Examiner after assignment | Download succeeded and bytes matched |
+| Employee-to-UI SSH inside VPN / HTTPS on the external IP | Timed out |
+| UI-to-manager TCP/22 and direct UI-to-DB/Vault | Timed out |
+| Employee widens its own VPN routes towards corporate services | All four direct access attempts timed out; temporary client changes were reverted |
+| New DB/Vault-to-Case Manager connections | Blocked in earlier local firewall tests |
+| Non-authorized source to DB/Vault service ports | Blocked, with destination INPUT counters confirming drops |
+
+The intermittent immediate post-login `401` was reproduced: the same correctly signed JWT returned 401 before its `iat` and 200 after that instant; the Case Manager log identified the issued-at check. A regression test with a fixed clock also failed on the old policy when the issuer was one second ahead. The Case Manager now accepts at most two seconds of issuer clock skew for `iat` only (`acceptIssuedAt(2)`); expiry and `nbf` remain strict. Signature, issuer, audience and required-claim checks remain enabled.
+
+Six regression tests and the full Maven build passed. On the VMs, an issued-at two seconds ahead returned 200; an issued-at ten seconds ahead, expired tokens, future `nbf`, wrong signatures, wrong issuers and wrong audiences returned 401. Five immediate Java CLI login/list/logout cycles passed after deploying the corrected JAR. The temporary debug override and token-header file were removed. Clocks still need to remain synchronised: larger drift is intentionally rejected. These checks do not constitute a full authentication stress test or security assessment.
+
+## Remaining validation
+
+The main workflow is validated, but the following VM scenarios remain open:
+
+- Disable and re-enable accounts, checking active sessions and subsequent login attempts.
+- Revoke personal signing certificates and distinguish that from operational revocation of mTLS certificates and WireGuard peers.
+- Exercise refresh-token rotation/reuse and the full session-expiry lifecycle.
+- Recover from service failures/restarts and restore persistent data and keys without losing access to encrypted evidence.
+- Reproduce the manual deployment on clean VMs or another host, including PKI distribution, database setup and service environment files.
+- Complete and test management-plane and Internal Firewall control-plane restrictions; SSH is deliberately deferred for this phase.
+
+The local integration script and unit tests provide additional coverage, but they must not be presented as validation of all these scenarios on the seven-VM network.

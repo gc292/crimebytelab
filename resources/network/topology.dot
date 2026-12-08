@@ -1,0 +1,50 @@
+digraph CrimeByteLab {
+    graph [rankdir=TB, bgcolor="#f7f9fc", pad=0.4, nodesep=0.55, ranksep=0.65,
+        fontname="DejaVu Sans", fontsize=18, fontcolor="#172b46",
+        label="CrimeByteLab | Application network policy\n7 VMs · IPv4 application traffic · HTTPS TCP/443", labelloc=t,
+        compound=true, splines=polyline];
+    node [shape=box, style="rounded,filled", fillcolor=white, color="#b7c8dd",
+        fontname="DejaVu Sans", fontsize=12, margin="0.18,0.12", fontcolor="#172b46"];
+    edge [fontname="DejaVu Sans", fontsize=10, color="#1c7d70", fontcolor="#205d55", penwidth=1.8, arrowsize=0.75];
+
+    subgraph cluster_external {
+        label="EXTERNAL LAB NETWORK\n10.10.10.0/24"; fontsize=14; color="#c5d4e5";
+        style="rounded,filled"; fillcolor="#edf3fa";
+        employee [label="Employee VM\nexternal 10.10.10.10\nWireGuard 10.10.90.2\nJava CLI"];
+    }
+    subgraph cluster_ui {
+        label="UI NETWORK\n10.10.20.0/24"; fontsize=14; color="#c5d4e5";
+        style="rounded,filled"; fillcolor="#edf3fa";
+        ui [label="Employee UI + WireGuard\nexternal 10.10.10.11\nui 10.10.20.11\ntunnel 10.10.90.1:443\nJava TLS endpoint", fillcolor="#ffffff"];
+    }
+    firewall [shape=octagon, fillcolor="#dfeaf9", color="#7095bf",
+        label="Internal Firewall\nui 10.10.20.254\nauth 10.10.40.254\ncases 10.10.50.254\nFORWARD: default DROP"];
+    subgraph cluster_auth {
+        label="AUTH NETWORK\n10.10.40.0/24"; fontsize=14; color="#c5d4e5";
+        style="rounded,filled"; fillcolor="#edf3fa";
+        auth [label="Auth Manager\n10.10.40.11:443\nAccounts / JWT issuer\nNo Corporate DB"];
+    }
+    subgraph cluster_cases {
+        label="CASES NETWORK\n10.10.50.0/24"; fontsize=14; color="#c5d4e5";
+        style="rounded,filled"; fillcolor="#edf3fa";
+        cases [label="Case Manager\n10.10.50.12:443\nEncrypted evidence files"];
+        db [shape=cylinder, label="Case DB · PostgreSQL\n10.10.50.22:5432\nMetadata / permissions"];
+        vault [label="Key Vault\n10.10.50.32:443\nWrap / unwrap case keys"];
+    }
+
+    employee -> ui [color="#2b65a0", fontcolor="#2b65a0",
+        label="WireGuard · UDP/51820\nHTTPS/mTLS · TCP/443 inside tunnel", lhead=cluster_ui];
+    ui -> firewall [label="UI initiates HTTPS/mTLS\nAuth + Case Manager only\nsource 10.10.20.11"];
+    firewall -> auth [label="Auth · TCP/443", lhead=cluster_auth];
+    firewall -> cases [label="Case Manager · TCP/443", lhead=cluster_cases];
+    cases -> db [label="TCP/5432\nTLS + SCRAM"];
+    cases -> vault [label="TCP/443\nmTLS"];
+
+    policy [shape=note, fillcolor="#eaf5ee", color="#a6c8b3", fontsize=11,
+        label="ARROWS = ALLOWED INITIATIONS\lEstablished replies follow the reverse path.\lAll unlisted NEW application connections are blocked.\lNo VPN packet forwarding through the UI.\lAuth, DB and Vault initiate no application connections.\lIPv6 application traffic and forwarding are blocked.\l"];
+    pending [shape=note, fillcolor="#fff3dd", color="#d7b678", fontsize=11,
+        label="SEPARATE MANAGEMENT PLANE · PENDING\lAll VMs also have eth0 on 192.168.121.0/24.\lThis interface is NOT covered by the application matrix.\lVM-to-VM management bypass is not yet restricted.\lInternal Firewall INPUT/OUTPUT hardening is pending.\lRoutes are reapplied manually after reboot.\l"];
+    db -> policy [style=invis];
+    vault -> pending [style=invis];
+    {rank=sink; policy; pending;}
+}
