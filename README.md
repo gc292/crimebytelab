@@ -78,7 +78,7 @@ Run these on the host, from the repository root, in this order.
    make deps
    ```
 
-3. Create the CAs (Infra CA and Examiner CA) and one certificate per VM in `pki/`, which Git ignores. It also creates the key pair of the access tokens, `jwt-private.pem` and `jwt-public.pem`, in `pki/vms/auth-server/`, and the key-encryption key `kek.bin` in `pki/vms/key-vault/`. This step stays on the host and distributes nothing:
+3. Create the CAs (Infra CA and Employee CA) and one certificate per VM in `pki/`, which Git ignores. It also creates the key pair of the access tokens, `jwt-private.pem` and `jwt-public.pem`, in `pki/vms/auth-server/`, and the key-encryption key `kek.bin` in `pki/vms/key-vault/`. This step stays on the host and distributes nothing:
 
    ```sh
    make pki
@@ -158,7 +158,7 @@ If the server does not answer, read its log with `vagrant ssh employee-ui-server
 
 ## Employee CLI
 
-The commands are `login`, `logout`, `list-cases`, `read-case` and `upload-evidence`, plus `create-case`, `assign-case` and `remove-case` for managers (checked by the CLI, the UI server and the Case Manager), and `help`, `health` and `exit`. The Auth server checks the password and issues the tokens; the Case Manager implements the case commands. Run `make deps VM=employee` first, so the Employee has Java 21.
+The commands are `login`, `logout`, `list-cases`, `read-case` and `upload-evidence`, plus `create-case`, `assign-case` and `remove-case-access` for managers (checked by the CLI, the UI server and the Case Manager), and `help`, `health` and `exit`. The Auth server checks the password and issues the tokens; the Case Manager implements the case commands. Run `make deps VM=employee` first, so the Employee has Java 21.
 
 Build on the host and copy the program to the Employee. The `appassembler` plug-in writes the `employee-cli` script (and `employee-cli.bat` for Windows):
 

@@ -29,7 +29,7 @@ final class Backend {
                               String clientOrigin, String accessToken)
             throws IOException, InterruptedException {
         var request = HttpRequest.newBuilder(URI.create(baseUrl + pathAndQuery))
-                .timeout(Duration.ofSeconds(10))
+                .timeout(Duration.ofSeconds(60))   // an evidence upload takes longer than a login
                 .method(method, HttpRequest.BodyPublishers.ofByteArray(body))
                 .header("X-Client-Origin", clientOrigin);
         if (contentType != null) {

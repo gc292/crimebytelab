@@ -46,3 +46,17 @@
         dest: "{{ tls_dir }}/kek.bin"
         mode: "0600"
       when: inventory_hostname == 'key-vault'
+
+    - name: Copy the evidence HMAC key (Case Manager only)
+      ansible.builtin.copy:
+        src: "{{ pki }}/vms/case-manager-server/hmac.key"
+        dest: "{{ tls_dir }}/hmac.key"
+        mode: "0600"
+      when: inventory_hostname == 'case-manager-server'
+
+    - name: Copy the Employee CA certificate that checks signatures (Case Manager and Auth server)
+      ansible.builtin.copy:
+        src: "{{ pki }}/vms/{{ inventory_hostname }}/employee-ca.pem"
+        dest: "{{ tls_dir }}/employee-ca.pem"
+        mode: "0644"
+      when: inventory_hostname in ['case-manager-server', 'auth-server']

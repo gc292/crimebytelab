@@ -1,0 +1,51 @@
+# Default-deny firewall and the routes it needs, from the flows in topology.yml.
+# Run with `make firewall` once the packages are installed (`make deps`).
+- name: Apply the default-deny firewall
+  hosts: all
+  become: true
+  vars_files:
+    - topology.yml
+  vars:
+    machine: "{{ machines[inventory_hostname] }}"
+
+  tasks:
+    - name: Check that nftables is installed
+      ansible.builtin.command: nft --version
+      changed_when: false
+
+    # The managers are on other networks, so their machines need a route to the others.
+    - name: Add static routes
+      ansible.builtin.template:
+        src: templates/routes.yaml.j2
+        dest: /etc/netplan/60-crimebytelab-routes.yaml
+        mode: "0600"
+      when: machine.routes is defined
+      notify: Apply netplan
+
+    - name: Set IP forwarding (only on the router)
+      ansible.posix.sysctl:
+        name: net.ipv4.ip_forward
+        value: "{{ '1' if machine.router | default(false) else '0' }}"
+        sysctl_file: /etc/sysctl.d/60-crimebytelab.conf
+
+    - name: Apply pending network changes
+      ansible.builtin.meta: flush_handlers
+
+    - name: Install the firewall rules
+      ansible.builtin.template:
+        src: templates/nftables.conf.j2
+        dest: /etc/nftables.conf
+        mode: "0644"
+        validate: nft -c -f %s
+
+    # Restarting loads /etc/nftables.conf, which starts with `flush ruleset`.
+    - name: Enable and apply the firewall
+      ansible.builtin.systemd_service:
+        name: nftables
+        enabled: true
+        state: restarted
+
+  handlers:
+    - name: Apply netplan
+      ansible.builtin.command: netplan apply
+      changed_when: true

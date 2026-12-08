@@ -1,0 +1,61 @@
+# Checks, from every machine, that allowed flows are not blocked and everything else is.
+# It needs no service to be running. A port that answers "refused" proves the packet got
+# through; a drop shows as a timeout or an unreachable network.
+- name: Verify the firewall
+  hosts: all
+  gather_facts: false
+  become: true
+  vars_files:
+    - topology.yml
+  vars:
+    machine: "{{ machines[inventory_hostname] }}"
+    # TCP flows that start on this machine (UDP and tunnel flows need other checks)
+    tcp_flows: "{{ flows | selectattr('from', 'equalto', inventory_hostname) | rejectattr('proto', 'defined') | rejectattr('dev', 'defined') | list }}"
+    # every address of every other machine
+    targets: >-
+      {%- set found = [] -%}
+      {%- for name, other in machines.items() if name != inventory_hostname -%}
+      {%- for net, ip in other.interfaces.items() -%}
+      {%- set _ = found.append({'name': name, 'ip': ip}) -%}
+      {%- endfor -%}
+      {%- endfor -%}
+      {{ found }}
+
+  tasks:
+    - name: Allowed TCP flows are not blocked
+      ansible.builtin.shell: |
+        out=$(timeout 4 bash -c 'echo > /dev/tcp/{{ machines[item.to].interfaces[item.to_net] }}/{{ item.port }}' 2>&1); rc=$?
+        case "$out" in *refused*) exit 0;; esac
+        exit $rc
+      args:
+        executable: /bin/bash
+      changed_when: false
+      loop: "{{ tcp_flows }}"
+      loop_control:
+        label: "{{ item.from }} -> {{ item.to }}:{{ item.port }}"
+
+    # sshd listens on every address, so port 22 would connect if a path were open.
+    - name: Every other address is blocked, even where a flow exists to another port
+      ansible.builtin.shell: |
+        out=$(timeout 4 bash -c 'echo > /dev/tcp/{{ item.ip }}/22' 2>&1); rc=$?
+        if [ "$rc" -eq 0 ] || echo "$out" | grep -q refused; then
+          echo "REACHABLE: {{ item.name }} {{ item.ip }}"
+          exit 1
+        fi
+      args:
+        executable: /bin/bash
+      changed_when: false
+      loop: "{{ targets }}"
+      loop_control:
+        label: "{{ inventory_hostname }} -x- {{ item.name }} ({{ item.ip }})"
+
+    - name: No machine can reach the outside
+      ansible.builtin.shell: |
+        out=$(timeout 4 bash -c 'echo > /dev/tcp/1.1.1.1/443' 2>&1); rc=$?
+        if [ "$rc" -eq 0 ] || echo "$out" | grep -q refused; then
+          echo "REACHABLE: the internet"
+          exit 1
+        fi
+      args:
+        executable: /bin/bash
+      changed_when: false

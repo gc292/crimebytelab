@@ -1,0 +1,66 @@
+#!/usr/sbin/nft -f
+# {{ ansible_managed }}
+# Default deny in both directions. Only the flows listed in topology.yml pass.
+{% macro saddr(f) %}{{ f.from_addr if f.from_addr is defined else machines[f.from].interfaces[f.from_net] }}{% endmacro %}
+{% macro daddr(f) %}{{ f.to_addr if f.to_addr is defined else machines[f.to].interfaces[f.to_net] }}{% endmacro %}
+{% macro proto(f) %}{{ f.proto | default('tcp') }}{% endmacro %}
+{% macro dev(f, kind) %}{% if f.dev is defined %}{{ kind }}ifname "{{ f.dev }}" {% endif %}{% endmacro %}
+flush ruleset
+
+table inet filter {
+    # What this machine receives.
+    chain input {
+        type filter hook input priority filter; policy drop;
+
+        iif "lo" accept
+
+        # The hypervisor's management interface: SSH in from the host only, and DHCP so that
+        # its address lease renews. The host's address on that network is the default
+        # gateway (10.0.2.2 on VirtualBox), so no other machine can use this door, even on
+        # a management network the VMs share. Accepted before connection tracking, so the
+        # SSH session that applies these rules survives (it began before tracking started).
+        iifname "{{ ansible_facts.default_ipv4.interface }}" ip saddr {{ ansible_facts.default_ipv4.gateway }} tcp dport 22 accept
+        iifname "{{ ansible_facts.default_ipv4.interface }}" udp sport 67 udp dport 68 accept
+
+        ct state established,related accept
+        ct state invalid drop
+{% for f in flows if f.to == inventory_hostname %}
+
+        # from {{ f.from }}: {{ f.note | default(proto(f) ~ ' ' ~ f.port) }}
+        {{ dev(f, 'i') }}ip saddr {{ saddr(f) }} ip daddr {{ daddr(f) }} {{ proto(f) }} dport {{ f.port }} accept
+{% endfor %}
+    }
+
+    # What this machine passes between networks. Only the internal firewall routes.
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+{% if machine.router | default(false) %}
+
+        ct state established,related accept
+        ct state invalid drop
+{% for f in flows if f.dev is not defined and f.from_net != f.to_net %}
+
+        # {{ f.from }} -> {{ f.to }}: {{ proto(f) }} {{ f.port }}
+        ip saddr {{ saddr(f) }} ip daddr {{ daddr(f) }} {{ proto(f) }} dport {{ f.port }} accept
+{% endfor %}
+{% endif %}
+    }
+
+    # What this machine sends. A machine can only answer and open the flows listed for it;
+    # the databases have no flow out, so they start no connection of their own.
+    chain output {
+        type filter hook output priority filter; policy drop;
+
+        oif "lo" accept
+        oifname "{{ ansible_facts.default_ipv4.interface }}" ip daddr {{ ansible_facts.default_ipv4.gateway }} tcp sport 22 accept
+        oifname "{{ ansible_facts.default_ipv4.interface }}" udp sport 68 udp dport 67 accept
+
+        ct state established,related accept
+        ct state invalid drop
+{% for f in flows if f.from == inventory_hostname %}
+
+        # to {{ f.to }}: {{ f.note | default(proto(f) ~ ' ' ~ f.port) }}
+        {{ dev(f, 'o') }}ip saddr {{ saddr(f) }} ip daddr {{ daddr(f) }} {{ proto(f) }} dport {{ f.port }} accept
+{% endfor %}
+    }
+}

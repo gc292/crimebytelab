@@ -1,0 +1,149 @@
+# DRAFT. Prepares the Java machines (employee-ui-server, auth-server, case-manager-server, key-vault)
+# to run their service. Run `make servers` after `make pki`, `make distribute-certs` (which copies each
+# machine's key, certificate, Java stores, the Infra CA certificate and its own secret keys to
+# /etc/crimebytelab/tls, readable by root only) and `make databases`.
+#
+# This playbook adds what the services read:
+#   - a service user, and group access for it to the files that distribute-certs copied
+#   - /etc/crimebytelab/service.env   the settings read by apps/common (Tls.java) and, on the Case
+#     Manager, by Database, EvidenceStore and KeyVaultClient
+#   - on the Case Manager, the folder of the encrypted evidence files
+# On the Case Manager it then checks, without any password, that the database answers over TLS 1.3 with a
+# certificate signed by the Infra CA that names the database's address.
+#
+# Only the Case Manager has a database (the Auth server and the UI server keep their data in memory).
+# Where a server listens comes from the flows in topology.yml: a machine that the UI server calls on
+# port 8443, or the Key Vault, binds its own address in the network of that flow; the others stay on
+# loopback. The firewall and this playbook therefore cannot disagree.
+- name: Prepare the Java machines
+  hosts: employee-ui-server, auth-server, case-manager-server, key-vault
+  become: true
+  vars_files:
+    - topology.yml
+  vars:
+    pki_dir: "{{ playbook_dir }}/../pki"
+    etc: /etc/crimebytelab
+    uses_db: "{{ inventory_hostname == 'case-manager-server' }}"
+    db_machine: "{{ machines['case-manager-database'] }}"
+    db_flow: "{{ flows | selectattr('from', 'equalto', 'case-manager-server') | selectattr('port', 'equalto', 5432) | first }}"
+    db_host: "{{ db_machine.interfaces[db_flow.to_net] }}"
+    inbound: "{{ flows | selectattr('to', 'equalto', inventory_hostname) | selectattr('port', 'equalto', 8443) | list }}"
+    bind: "{{ machines[inventory_hostname].interfaces[inbound[0].to_net] if inbound | length > 0 else '127.0.0.1' }}"
+    evidence_dir: /var/lib/crimebytelab/evidence
+
+  tasks:
+    - name: Check that the host has the database password
+      when: uses_db
+      ansible.builtin.stat:
+        path: "{{ pki_dir }}/secrets/{{ db_machine.database.role }}.password"
+      delegate_to: localhost
+      become: false
+      register: password_file
+      failed_when: not password_file.stat.exists
+
+    - name: Check that the certificates were distributed (make distribute-certs)
+      ansible.builtin.stat:
+        path: "{{ etc }}/tls/keystore.p12"
+      register: distributed
+      failed_when: not distributed.stat.exists
+
+    - name: Create the service user
+      ansible.builtin.user:
+        name: crimebytelab
+        system: true
+        shell: /usr/sbin/nologin
+        create_home: false
+
+    - name: Let the service user read the TLS folder
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        owner: root
+        group: crimebytelab
+        mode: "{{ item.mode }}"
+      loop:
+        - { path: "{{ etc }}", mode: "0750" }
+        - { path: "{{ etc }}/tls", mode: "0750" }
+        - { path: "{{ etc }}/tls/key.pem", mode: "0640" }
+        - { path: "{{ etc }}/tls/cert.pem", mode: "0644" }
+        - { path: "{{ etc }}/tls/keystore.p12", mode: "0640" }
+        - { path: "{{ etc }}/tls/truststore.p12", mode: "0640" }
+        - { path: "{{ etc }}/tls/keystore.env", mode: "0640" }
+        - { path: "{{ etc }}/tls/infra-ca.pem", mode: "0644" }
+
+    # The keys that only one machine has (distribute-certs copied them, readable by root only).
+    - name: Let the service user read this machine's own secret keys
+      ansible.builtin.file:
+        path: "{{ etc }}/tls/{{ item.file }}"
+        owner: root
+        group: crimebytelab
+        mode: "{{ item.mode }}"
+      loop:
+        - { file: kek.bin, mode: "0640", host: key-vault }
+        - { file: jwt-private.pem, mode: "0640", host: auth-server }
+        - { file: jwt-public.pem, mode: "0644", host: case-manager-server }
+        - { file: hmac.key, mode: "0640", host: case-manager-server }
+        - { file: employee-ca.pem, mode: "0644", host: case-manager-server }
+        - { file: employee-ca.pem, mode: "0644", host: auth-server }
+      when: item.host == inventory_hostname
+
+    - name: Create the folder of the Auth server's state (disabled accounts, revoked certificates)
+      when: inventory_hostname == 'auth-server'
+      ansible.builtin.file:
+        path: /var/lib/crimebytelab
+        state: directory
+        owner: crimebytelab
+        group: crimebytelab
+        mode: "0700"
+
+    - name: Create the folder of the encrypted evidence files
+      when: inventory_hostname == 'case-manager-server'
+      ansible.builtin.file:
+        path: "{{ evidence_dir }}"
+        state: directory
+        owner: crimebytelab
+        group: crimebytelab
+        mode: "0700"
+
+    # The Case Manager reads its database password from DB_PASSWORD, so this file is as secret as the
+    # password: readable by root and the service user only.
+    - name: Write the service settings
+      ansible.builtin.copy:
+        dest: "{{ etc }}/service.env"
+        owner: root
+        group: crimebytelab
+        mode: "0640"
+        content: "{{ (base_env + auth_env + case_manager_env) | join('\n') }}\n"
+      no_log: "{{ uses_db }}"
+      vars:
+        base_env:
+          - "# Managed by Ansible (infra/servers.yml)"
+          - "BIND={{ bind }}"
+          - "PORT=8443"
+          - "TLS_DIR={{ etc }}/tls"
+        auth_env: >-
+          {{ ['AUTH_STATE_FILE=/var/lib/crimebytelab/auth-state.json'] if inventory_hostname == 'auth-server' else [] }}
+        case_manager_env: >-
+          {{ ['DB_URL=jdbc:postgresql://' ~ db_host ~ ':5432/' ~ db_machine.database.name ~ '?sslmode=verify-full&sslrootcert=' ~ etc ~ '/tls/infra-ca.pem',
+              'DB_USER=' ~ db_machine.database.role,
+              'DB_PASSWORD=' ~ lookup('ansible.builtin.file', pki_dir ~ '/secrets/' ~ db_machine.database.role ~ '.password'),
+              'KEY_VAULT_URL=https://' ~ machines['key-vault'].interfaces['cases'] ~ ':8443',
+              'EVIDENCE_DIR=' ~ evidence_dir,
+              'HMAC_KEY_FILE=' ~ etc ~ '/tls/hmac.key',
+              'JWT_PUBLIC_KEY=' ~ etc ~ '/tls/jwt-public.pem']
+             if uses_db else [] }}
+
+    # The firewall must allow this flow (make firewall), or the check times out.
+    - name: Check the database answers over TLS with a certificate of the Infra CA
+      when: uses_db
+      ansible.builtin.shell: |
+        set -o pipefail
+        openssl s_client -starttls postgres -connect {{ db_host }}:5432 \
+          -CAfile {{ etc }}/tls/infra-ca.pem -verify_ip {{ db_host }} -verify_return_error \
+          -tls1_3 </dev/null 2>&1 | grep -E 'Verification: OK|Verify return code: 0'
+      args:
+        executable: /bin/bash
+      register: tls_check
+      changed_when: false
+      retries: 3
+      delay: 3
+      until: tls_check.rc == 0

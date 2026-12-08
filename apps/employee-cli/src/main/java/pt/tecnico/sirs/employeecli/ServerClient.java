@@ -72,7 +72,12 @@ final class ServerClient {
     }
 
     HttpResponse<String> postJson(String path, String json) throws IOException, InterruptedException {
-        return post(path, HttpRequest.BodyPublishers.ofString(json), "application/json");
+        return post(path, HttpRequest.BodyPublishers.ofString(json), "application/json", Duration.ofSeconds(10));
+    }
+
+    /** The file name as the server will see it; also what the signed statement names. */
+    static String partName(Path file) {
+        return file.getFileName().toString().replaceAll("[\"\r\n]", "_");
     }
 
     /** multipart/form-data: the text fields, then the file (streamed) in the part "file". */
@@ -84,7 +89,7 @@ final class ServerClient {
                 .append("\r\nContent-Disposition: form-data; name=\"").append(name)
                 .append("\"\r\n\r\n").append(value).append("\r\n"));
         // quotes and line breaks would break out of the part header
-        String filename = file.getFileName().toString().replaceAll("[\"\r\n]", "_");
+        String filename = partName(file);
         head.append("--").append(boundary)
                 .append("\r\nContent-Disposition: form-data; name=\"file\"; filename=\"").append(filename)
                 .append("\"\r\nContent-Type: application/octet-stream\r\n\r\n");
@@ -92,13 +97,14 @@ final class ServerClient {
                 HttpRequest.BodyPublishers.ofString(head.toString()),
                 HttpRequest.BodyPublishers.ofFile(file),
                 HttpRequest.BodyPublishers.ofString("\r\n--" + boundary + "--\r\n"));
-        return post(path, body, "multipart/form-data; boundary=" + boundary);
+        // a large file needs time to go up and to be encrypted and stored
+        return post(path, body, "multipart/form-data; boundary=" + boundary, Duration.ofMinutes(5));
     }
 
-    private HttpResponse<String> post(String path, HttpRequest.BodyPublisher body, String contentType)
+    private HttpResponse<String> post(String path, HttpRequest.BodyPublisher body, String contentType, Duration timeout)
             throws IOException, InterruptedException {
         var request = HttpRequest.newBuilder(server.resolve(path))
-                .timeout(Duration.ofSeconds(10))
+                .timeout(timeout)
                 .header("Content-Type", contentType)
                 .POST(body);
         return send(request.build());
@@ -115,6 +121,16 @@ final class ServerClient {
         } catch (IOException e) {
             System.out.println("Refused, as expected: " + e.getMessage());
         }
+    }
+
+    /** Like {@link #postJson}, but the answer is kept as bytes: for a file. */
+    HttpResponse<byte[]> postJsonForBytes(String path, String json) throws IOException, InterruptedException {
+        var request = HttpRequest.newBuilder(server.resolve(path))
+                .timeout(Duration.ofMinutes(5))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json))
+                .build();
+        return http.send(request, HttpResponse.BodyHandlers.ofByteArray());
     }
 
     private HttpResponse<String> send(HttpRequest request) throws IOException, InterruptedException {

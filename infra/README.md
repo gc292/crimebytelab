@@ -13,6 +13,25 @@ Each run gets the current SSH settings from Vagrant. Use `make deps VM=employee`
 
 The Employee is the only VM with Xfce and Firefox. Open its console in virt-manager. If the graphical login has not started after installation, run `vagrant ssh employee -c 'sudo systemctl start lightdm'`.
 
+## Firewall (default deny)
+
+Every VM drops all traffic by default, in both directions, and allows only the `flows` listed in [topology.yml](topology.yml). The internal firewall also drops, by default, everything it forwards.
+
+```sh
+make deps       # packages first
+make firewall   # routes, IP forwarding on the internal firewall, and the nftables rules
+make verify     # with all VMs up: allowed flows are not blocked, everything else is
+```
+
+- Each machine gets rules for its own flows only: what it receives, what it sends and, on the internal firewall, what it forwards. A flow between two networks must be allowed on the sender, on the internal firewall and on the receiver.
+- Always allowed: loopback, replies to connections the machine started, SSH in from the host's address only (the default gateway) on the hypervisor's management interface, and DHCP on that interface so the lease renews. Nothing else, ICMP echo included.
+- `make deps` opens the firewall only while it installs packages, and applies the saved rules again in the same run.
+- Ports: 443 for the nginx of the UI server, 8443 for the Auth and Case Manager Java servers (the UI server calls them directly, as in its README), 5432 for PostgreSQL, 51820/UDP for WireGuard. Change them in the `flows`.
+- To add a flow, add a line to `flows` and run `make firewall`.
+- `make verify` needs no service to be running. A closed port that answers "refused" proves the packet got through; a drop shows as a timeout.
+- The UI's earlier iptables rules (`config/employee-ui-server/firewall.sh`) are superseded by these. Do not run both.
+- Not covered yet: the mock evidence database (it is not a VM yet) and the traffic inside the WireGuard tunnel beyond HTTPS to the UI.
+
 ## Manual network checks
 
 | Where | Command | What it shows |
@@ -47,4 +66,24 @@ sudo sh -c 'umask 077; set -C; wg showconf wg0 > /etc/wireguard/wg0.conf'
 
 Edit `/etc/wireguard/wg0.conf` on each VM and add `Address = 10.10.90.1/24` under `[Interface]` on the Employee UI, or `Address = 10.10.90.2/32` on the Employee. The exported file contains the private key. Keep it on its own VM.
 
-The certificate tools are in [ca/](ca). Database schemas and sample data are in [sql/](sql).
+## Signing certificates
+
+`make pki` also issues, from the Employee CA, a signing certificate for the two test users (bob the manager and charlie the examiner), in `pki/employees/<user id>/`. The certificate's name is the user id of the Auth server's account, which is what the Case Manager compares with the token. `infra/ca/issue-employee-cert.sh <user id>` issues one for another user. The Case Manager and the Auth server get the Employee CA's public certificate (`employee-ca.pem`) with `make distribute-certs`; no server trusts that CA for TLS. The certificate is also used to log in: the Auth server checks a signature with it. `make pki` prints each certificate's serial number, which a manager gives to the CLI's `revoke-certificate` command. The Auth server keeps which accounts are disabled and which certificates are revoked in `/var/lib/crimebytelab/auth-state.json` (`AUTH_STATE_FILE`), created by `make servers`, so that a restart does not undo them.
+
+## Databases (draft)
+
+```sh
+make pki         # on the host: CAs and every machine's certificate and key, in pki/
+make deps        # packages
+make databases   # roles, tables, triggers, grants and TLS on the database machine (the Case Manager's)
+```
+
+[databases.yml](databases.yml) has never run on the VMs. For each database machine it:
+
+- creates the database, owned by `postgres`, and one application role (`case_manager`) that can only connect and use the grants in [sql/](sql);
+- generates the role's password once on the host, in `pki/secrets/` (ignored by Git), and sets it over standard input;
+- installs the machine's key and certificate from `pki/vms/<machine>/` and turns on TLS 1.3;
+- listens only on the machine's own address and accepts, in `pg_hba.conf`, only that role, from the one machine named in the `flows` of [topology.yml](topology.yml), over TLS with a password;
+- applies the schema and the test data. Both are safe to repeat.
+
+The certificate tools are in [ca/](ca). The Employee CA signs the certificates of the employees; the Infra CA signs those of the machines.

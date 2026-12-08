@@ -29,7 +29,7 @@ final class EvidenceStore {
     private final Path directory;
     private final SecureRandom random = new SecureRandom();
 
-    private EvidenceStore(Path directory) {
+    EvidenceStore(Path directory) {
         this.directory = directory;
     }
 
@@ -79,6 +79,25 @@ final class EvidenceStore {
             }
         }
         return keep ? OptionalLong.of(size) : OptionalLong.empty();
+    }
+
+    /**
+     * The decrypted content of an item. Fails if the file is missing, or was changed in any way, or does not
+     * belong to this case, item and hash (AES-GCM checks the tag, with those as additional data). The whole
+     * file is held in memory, so that no byte is released before the tag has been checked.
+     */
+    byte[] read(UUID evidenceId, byte[] key, UUID caseId, byte[] expectedHash)
+            throws IOException, GeneralSecurityException {
+        byte[] file = Files.readAllBytes(file(evidenceId));
+        if (file.length < IV_BYTES + 16) {
+            throw new GeneralSecurityException("the file is too short");
+        }
+        var cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"),
+                new GCMParameterSpec(128, file, 0, IV_BYTES));
+        cipher.updateAAD((caseId + "|" + evidenceId + "|" + HexFormat.of().formatHex(expectedHash))
+                .getBytes(StandardCharsets.US_ASCII));
+        return cipher.doFinal(file, IV_BYTES, file.length - IV_BYTES);
     }
 
     void delete(UUID evidenceId) throws IOException {

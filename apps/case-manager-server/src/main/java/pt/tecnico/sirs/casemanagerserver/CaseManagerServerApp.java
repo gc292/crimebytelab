@@ -2,6 +2,7 @@ package pt.tecnico.sirs.casemanagerserver;
 
 import io.javalin.Javalin;
 import io.javalin.config.SizeUnit;
+import pt.tecnico.sirs.common.Limits;
 import pt.tecnico.sirs.common.Tls;
 
 import java.util.Map;
@@ -15,11 +16,16 @@ public class CaseManagerServerApp {
 
     public static void main(String[] args) {
         var cases = new Cases(new TokenVerifier(), Database.fromEnvironment(),
-                EvidenceStore.fromEnvironment(), KeyVaultClient.fromEnvironment());
+                EvidenceStore.fromEnvironment(), KeyVaultClient.fromEnvironment(),
+                EvidenceMac.fromEnvironment(), SignedActions.fromEnvironment());
         Javalin.create(config -> {
             Tls.listen(config);
-            // keeps uploads (at most 1 MB through the UI server) out of plaintext temporary files
-            config.jetty.multipartConfig.maxInMemoryFileSize(2, SizeUnit.MB);
+            // The whole upload stays in memory, so it never reaches a plaintext temporary file. The limit is
+            // the same as the UI server's (MAX_UPLOAD_MB); the request also carries the form fields.
+            config.http.maxRequestSize = Limits.maxRequestBytes();
+            config.jetty.multipartConfig.maxFileSize(Limits.maxUploadBytes(), SizeUnit.BYTES);
+            config.jetty.multipartConfig.maxTotalRequestSize(Limits.maxRequestBytes(), SizeUnit.BYTES);
+            config.jetty.multipartConfig.maxInMemoryFileSize((int) Limits.maxRequestBytes(), SizeUnit.BYTES);
             config.routes.get("/health", ctx -> ctx.json(Map.of("service", "case-manager-server", "status", "ok")));
             cases.register(config);
         }).start();

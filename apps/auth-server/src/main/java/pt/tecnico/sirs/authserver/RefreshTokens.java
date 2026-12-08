@@ -66,6 +66,11 @@ final class RefreshTokens {
         return Optional.of(entry.user());
     }
 
+    /** Ends every login of a user, for example when their account is disabled. */
+    synchronized void revokeUser(String userId) {
+        entries.values().removeIf(entry -> entry.user().id().equals(userId));
+    }
+
     private void revokeFamily(UUID family) {
         entries.values().removeIf(entry -> entry.family().equals(family));
     }

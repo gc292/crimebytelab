@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs the servers and the Employee CLI on this machine, without VMs.
 # With --debug, also shows certificates, sessions and cookies as they are used.
+# With --serve, only starts the servers (prints STACK-READY) and waits to be stopped: tests/integration.sh uses it.
 # Needs `make pki`, `mvn clean package` and the PostgreSQL server programs (PGBIN names their folder).
 # Server logs, the database and the evidence files go to target/local/.
 set -euo pipefail
@@ -11,6 +12,8 @@ mkdir -p "$logs"
 if [[ ${1:-} == --debug ]]; then
     export DEBUG=true
 fi
+serve=false
+[[ ${1:-} == --serve ]] && serve=true
 
 # start <module> <port>: each server uses the certificate of its own VM
 start() {
@@ -24,6 +27,7 @@ start() {
         JWT_PUBLIC_KEY=$root/pki/vms/auth-server/jwt-public.pem
         AUTH_URL=https://localhost:9444
         KEY_VAULT_URL=https://localhost:9446
+        AUTH_STATE_FILE=$logs/auth-state.json
         DB_URL=jdbc:postgresql://127.0.0.1:$db_port/cases
         DB_PASSWORD=unused-locally
         EVIDENCE_DIR=$logs/evidence
@@ -75,9 +79,17 @@ if [[ ${DEBUG:-} == true ]]; then
     done
 fi
 
+if $serve; then
+    echo STACK-READY
+    wait "${pids[@]}"
+    exit 0
+fi
+
 printf 'Users: bob (manager), charlie (examiner). Password: test\n'
 set -a
 . "$root/pki/vms/employee/keystore.env"
 TLS_DIR=$root/pki/vms/employee
 SERVER_URL=https://localhost:9443
+# the signing key of whoever logs in (the Case Manager needs signed assignments and uploads)
+SIGNING_DIR=$root/pki/employees
 sh apps/employee-cli/target/appassembler/bin/employee-cli

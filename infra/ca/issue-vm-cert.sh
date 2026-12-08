@@ -5,6 +5,7 @@
 # Output: pki/vms/<vm-name>/{key.pem,cert.pem,keystore.p12,truststore.p12,keystore.env}
 # For auth-server it also creates jwt-private.pem and jwt-public.pem, the keys of the access tokens.
 # For key-vault it also creates kek.bin, the AES-256 key that wraps data keys.
+# For case-manager-server it also creates hmac.key, the key of the HMAC stored with each evidence item.
 # Needs OpenSSL 1.1.1 or newer and keytool (JDK).
 set -eu
 
@@ -37,6 +38,24 @@ if [ "$name" = key-vault ] && [ ! -s "$dir/kek.bin" ]; then
         openssl rand -out "$dir/kek.bin" 32
     )
     echo "issued key-encryption key of $name"
+fi
+
+# key of the HMAC stored with each evidence item; created only once, since a new key would make
+# the HMAC of every item stored so far fail
+if [ "$name" = case-manager-server ] && [ ! -s "$dir/hmac.key" ]; then
+    (
+        umask 077
+        mkdir -p "$dir"
+        openssl rand -out "$dir/hmac.key" 32
+    )
+    echo "issued evidence HMAC key of $name"
+fi
+
+# the Case Manager and the Auth server check the signatures of the employees against the Employee CA
+# (its public certificate)
+if { [ "$name" = case-manager-server ] || [ "$name" = auth-server ]; } && [ -f "$here/employee-ca/cert.pem" ]; then
+    mkdir -p "$dir"
+    cp "$here/employee-ca/cert.pem" "$dir/employee-ca.pem"
 fi
 
 # the certificate is valid for the VM name, loopback and every address of the VM

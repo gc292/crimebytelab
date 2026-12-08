@@ -7,14 +7,19 @@ See the [project README](../../README.md#employee-cli) for how to build, install
 
 | Command | Asks for | Request to the UI server |
 |---|---|---|
-| `login` | username, password | `POST /auth/login` |
+| `login` | username, password (and the password of the signing key, unless given) | `POST /auth/challenge`, then `POST /auth/login` with the password and a signature |
 | `logout` | | `POST /auth/logout` |
 | `list-cases` | | `POST /cases/list`, answering `{"cases": ["<case number>", ...]}`: those not closed, all for a manager, else the assigned ones |
 | `read-case` | case number | `POST /cases/read` |
 | `upload-evidence` | case number, file | `POST /cases/evidence` |
+| `download-evidence` | case number, evidence id, file to save | `POST /cases/read` (to learn the recorded hash and size), then `POST /cases/download`; the CLI signs an `evidence_download` statement, checks the bytes against the recorded hash and size and writes the file only if they match |
+| `check-evidence` | case number, evidence id | `POST /cases/check`, answering whether the stored file still matches its record |
 | `create-case` (manager) | case number, title, requester | `POST /cases` |
-| `assign-case` (manager) | case number, user id, case role | `POST /cases/assign` |
-| `remove-case` (manager) | case number, user id | `POST /cases/remove` |
+| `assign-case` (manager) | case number, user id | `POST /cases/assign` |
+| `remove-case-access` (manager) | case number, user id | `POST /cases/remove-access` |
+| `disable-account` (manager) | user id | `POST /auth/disable-account` |
+| `enable-account` (manager) | user id | `POST /auth/enable-account` |
+| `revoke-certificate` (manager) | serial number (hex), reason | `POST /auth/revoke-certificate` and `POST /cases/revoke-certificate` |
 | `no-cert-test` | | `GET /health` without a client certificate, which must be refused |
 | `health` | | `GET /health` |
 | `help` | | none |
@@ -26,11 +31,16 @@ There are two roles, `manager` and `examiner`. Manager commands are refused for 
 
 | Command | Content type | Body |
 |---|---|---|
-| `login` | `application/json` | `{"username": "...", "password": "..."}` |
+| `login` (challenge) | `application/json` | `{"username": "..."}` |
+| `login` | `application/json` | `{"username", "password", "serverNonce", "clientNonce", "statement", "signature", "certificate"}` |
+| `disable-account`, `enable-account` | `application/json` | `{"userId": "...", "statement", "signature", "certificate"}` |
+| `revoke-certificate` | `application/json` | `{"serial": "...", "reason": "...", "statement", "signature", "certificate"}` (the reason only to the Case Manager); sent twice, each with its own signature |
 | `read-case` | `application/json` | `{"caseId": "..."}` |
-| `remove-case` | `application/json` | `{"caseId": "...", "userId": "..."}` |
+| `download-evidence` | `application/json` | `{"caseId": "...", "evidenceId": "...", "statement", "signature", "certificate"}`; answers the file's bytes |
+| `check-evidence` | `application/json` | `{"caseId": "...", "evidenceId": "..."}` (not signed: it changes nothing and releases nothing) |
+| `remove-case-access` | `application/json` | `{"caseId": "...", "userId": "..."}` |
 | `create-case` | `application/json` | `{"number": "...", "title": "...", "requester": "..."}` |
-| `assign-case` | `application/json` | `{"caseId": "...", "userId": "...", "caseRole": "lead" \| "examiner" \| "reviewer"}` |
+| `assign-case` | `application/json` | `{"caseId": "...", "userId": "..."}` |
 | `upload-evidence` | `multipart/form-data` | fields `caseId` and `sha256` (computed by the CLI), then part `file` with the file name and bytes |
 
 `caseId` is the case number, such as `CBL-TEST-001`; `userId` is the UUID shown at login.
@@ -46,10 +56,20 @@ The session cookie is kept in memory, so leaving the program discards it.
 | `TLS_DIR` (holds `keystore.p12` and `truststore.p12`) | `~/tls` |
 | `KEYSTORE_PASSWORD` (the same for both stores) | asked for |
 
+## Signed actions
+
+The login, `assign-case`, `remove-case-access`, `upload-evidence`, `disable-account`, `enable-account` and `revoke-certificate` are signed with the user's own key, and the servers refuse them without a valid signature. The login is signed in two steps: the Auth server gives a nonce, and the CLI signs it together with a nonce of its own and the server's name, then sends the signature with the password. The key is in a PKCS12 file made by `make pki` (`pki/employees/<user id>/signing.p12`, with its password in `signing.env`).
+
+| Environment variable | Default |
+|---|---|
+| `SIGNING_P12` | `~/signing.p12` |
+| `SIGNING_PASSWORD` | asked for the first time a signature is needed |
+| `SIGNING_DIR` | for a test on one machine: a folder as in `pki/employees` (one sub-folder per user id, and `names.txt` saying which user name has which id); the key of the user who logs in is used |
+
+The request carries, besides its fields, `statement`, `signature` and `certificate` (base64). The key must belong to the logged-in user, or the CLI refuses to sign. The statement format and the checks are in [the design](../../docs/DESIGN.md#7-authorisation-audit-evidence).
+
 ## Current limitations
 
-- Evidence over about 1 MB is refused by the UI server's request size limit.
+- Evidence over `MAX_UPLOAD_MB` (default 32 MB, set on the servers) is refused. An upload may take up to 5 minutes before the CLI gives up.
 - The Case Manager cannot check that an assigned user id exists, because accounts are in the Auth server.
-- `login` uses only the password. The challenge-response with the examiner certificate in the [design](../../docs/DESIGN.md#5-authentication) is not implemented.
-- `assign-case` does not sign the assignment yet, as the [design](../../docs/DESIGN.md#7-authorisation-audit-evidence) requires.
-- Requests time out after 10 seconds, which may be too short for large evidence files.
+- A request that is not an upload times out after 10 seconds.

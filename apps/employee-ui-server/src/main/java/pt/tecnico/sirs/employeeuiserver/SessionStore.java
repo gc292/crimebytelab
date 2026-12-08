@@ -58,6 +58,13 @@ final class SessionStore {
         return id;
     }
 
+    /** Ends every session of a user, at once (their account was disabled). Returns how many there were. */
+    int removeUser(String userId) {
+        int before = sessions.size();
+        sessions.values().removeIf(s -> s.userId().equals(userId));
+        return before - sessions.size();
+    }
+
     /** The valid session of a cookie value, with its idle timeout renewed. */
     Optional<Session> find(String id) {
         if (id == null) {

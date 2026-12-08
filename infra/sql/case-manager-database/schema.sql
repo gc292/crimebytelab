@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS cases (
     description_enc BYTEA,                                 -- AES-GCM with the case key
     requester       TEXT        NOT NULL,                  -- e.g. UNIC, PGJ, TJN, a private entity
     status          TEXT        NOT NULL DEFAULT 'open'
-                    CHECK (status IN ('open', 'in_analysis', 'reported', 'closed')),
+                    CHECK (status IN ('open', 'in_analysis', 'closed')),
     wrapped_key     BYTEA       NOT NULL,                  -- per-case data key, wrapped by the key in the keystore
     key_version     INTEGER     NOT NULL DEFAULT 1,
     created_by      UUID        NOT NULL,
@@ -24,7 +24,6 @@ CREATE TABLE IF NOT EXISTS cases (
 CREATE TABLE IF NOT EXISTS case_assignments (
     case_id     UUID        NOT NULL REFERENCES cases (id),
     user_id     UUID        NOT NULL,
-    case_role   TEXT        NOT NULL CHECK (case_role IN ('lead', 'examiner', 'reviewer')),
     assigned_by UUID        NOT NULL,
     assigned_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     revoked_at  TIMESTAMPTZ,
@@ -40,11 +39,10 @@ CREATE TABLE IF NOT EXISTS evidence_items (
     size_bytes  BIGINT      NOT NULL CHECK (size_bytes >= 0),
     hash_algo   TEXT        NOT NULL DEFAULT 'SHA-256',
     hash        BYTEA       NOT NULL,                      -- plain hash, comparable with external ones
-    mac         BYTEA,                                     -- unused: AES-GCM authenticates the stored file
+    mac         BYTEA       NOT NULL,                      -- HMAC-SHA256 over the row, key in the Case Manager's hmac.key
     acquired_by UUID        NOT NULL,
     acquired_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-ALTER TABLE evidence_items ALTER COLUMN mac DROP NOT NULL;
 CREATE INDEX IF NOT EXISTS evidence_items_case_id ON evidence_items (case_id);
 
 CREATE TABLE IF NOT EXISTS integrity_checks (
@@ -57,26 +55,14 @@ CREATE TABLE IF NOT EXISTS integrity_checks (
     checked_by    UUID
 );
 
-CREATE TABLE IF NOT EXISTS reports (
-    id             UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
-    case_id        UUID        NOT NULL REFERENCES cases (id),
-    version        INTEGER     NOT NULL,
-    content_ref    TEXT        NOT NULL,
-    content_sha256 BYTEA       NOT NULL,
-    created_by     UUID        NOT NULL,
-    created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
-    released_at    TIMESTAMPTZ,
-    UNIQUE (case_id, version)
-);
-
 -- actions signed on the examiner's own machine
 CREATE TABLE IF NOT EXISTS signed_actions (
     id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
-    case_id         UUID        NOT NULL REFERENCES cases (id),
+    case_id         UUID        REFERENCES cases (id),     -- null when the action is not about a case
     evidence_id     UUID        REFERENCES evidence_items (id),
-    report_id       UUID        REFERENCES reports (id),
     action          TEXT        NOT NULL CHECK (action IN
-                    ('case_assignment', 'result_validation', 'report_release', 'evidence_transfer')),
+                    ('case_assignment', 'assignment_revocation', 'evidence_transfer',
+                     'evidence_download', 'certificate_revocation')),
     statement       BYTEA       NOT NULL,                  -- the exact signed bytes
     nonce           BYTEA       NOT NULL UNIQUE,           -- stops replaying a captured statement
     signature       BYTEA       NOT NULL,
@@ -125,6 +111,21 @@ CREATE TABLE IF NOT EXISTS audit_log (
 CREATE INDEX IF NOT EXISTS audit_log_case_id ON audit_log (case_id);
 CREATE INDEX IF NOT EXISTS audit_log_evidence_id ON audit_log (evidence_id);
 
+-- Reports, result validation and case roles were dropped and the action `assignment_revocation` was added on 4 December. This brings
+-- a database made before that to the same shape; on a new database every statement does nothing.
+-- Only two roles exist (manager and examiner), so an assignment has no role of its own.
+ALTER TABLE case_assignments DROP COLUMN IF EXISTS case_role;
+ALTER TABLE signed_actions DROP COLUMN IF EXISTS report_id;
+DROP TABLE IF EXISTS reports;
+ALTER TABLE signed_actions DROP CONSTRAINT IF EXISTS signed_actions_action_check;
+ALTER TABLE signed_actions ADD CONSTRAINT signed_actions_action_check
+    CHECK (action IN ('case_assignment', 'assignment_revocation', 'evidence_transfer',
+                      'evidence_download', 'certificate_revocation'));
+-- A revocation of a certificate is not about any case.
+ALTER TABLE signed_actions ALTER COLUMN case_id DROP NOT NULL;
+ALTER TABLE cases DROP CONSTRAINT IF EXISTS cases_status_check;
+ALTER TABLE cases ADD CONSTRAINT cases_status_check CHECK (status IN ('open', 'in_analysis', 'closed'));
+
 CREATE OR REPLACE FUNCTION audit_chain() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE prev BYTEA;
 BEGIN
@@ -154,11 +155,14 @@ CREATE TRIGGER evidence_frozen BEFORE UPDATE OR DELETE ON evidence_items
 DROP TRIGGER IF EXISTS signed_frozen ON signed_actions;
 CREATE TRIGGER signed_frozen BEFORE UPDATE OR DELETE ON signed_actions
     FOR EACH ROW EXECUTE FUNCTION no_change();
+DROP TRIGGER IF EXISTS checks_frozen ON integrity_checks;
+CREATE TRIGGER checks_frozen BEFORE UPDATE OR DELETE ON integrity_checks
+    FOR EACH ROW EXECUTE FUNCTION no_change();
 DROP TRIGGER IF EXISTS custody_frozen ON custody_events;
 CREATE TRIGGER custody_frozen BEFORE UPDATE OR DELETE ON custody_events
     FOR EACH ROW EXECUTE FUNCTION no_change();
 
-GRANT SELECT, INSERT, UPDATE ON cases, case_assignments, reports TO case_manager;
+GRANT SELECT, INSERT, UPDATE ON cases, case_assignments TO case_manager;
 -- append-only: original hashes and history can't be changed by the application
 GRANT SELECT, INSERT ON evidence_items, integrity_checks, signed_actions, custody_events,
     revoked_certs, audit_log TO case_manager;

@@ -6,34 +6,56 @@
       employee: [wireguard-tools, openjdk-21-jre-headless]
       employee-ui-server: [openjdk-21-jre-headless, wireguard-tools, iptables-persistent]
       auth-server: [openjdk-21-jre-headless]
-      case-manager-server: [openjdk-21-jre-headless]
+      # postgresql-client-16 (psql) is to test the connection to the database from here
+      case-manager-server: [openjdk-21-jre-headless, postgresql-client-16]
       key-vault: [openjdk-21-jre-headless]
       case-manager-database: [postgresql-16]
   tasks:
-    - name: Update installed packages
-      ansible.builtin.apt:
-        update_cache: true
-        upgrade: safe
-        policy_rc_d: 101
+    - name: Look for installed firewall rules
+      ansible.builtin.stat:
+        path: /etc/nftables.conf
+      register: firewall_rules
 
-    - name: Install firewall tooling
-      ansible.builtin.apt:
-        name: nftables
+    # Packages come from the internet over the management interface, which the default-deny
+    # firewall blocks. The firewall is open only while this block runs, and the `always`
+    # part applies the saved rules again in the same run, even if a task fails.
+    - name: Install packages with the firewall open only meanwhile
+      block:
+        - name: Open the firewall while packages are installed
+          ansible.builtin.command: nft flush ruleset
+          changed_when: true
+          when: firewall_rules.stat.exists
 
-    - name: Install service dependencies
-      ansible.builtin.apt:
-        name: "{{ packages[inventory_hostname] }}"
-        policy_rc_d: 101
-      environment:
-        DEBIAN_FRONTEND: noninteractive
-      when: inventory_hostname in packages
+        - name: Update installed packages
+          ansible.builtin.apt:
+            update_cache: true
+            upgrade: safe
+            policy_rc_d: 101
 
-    - name: Install the Employee desktop and browser
-      ansible.builtin.apt:
-        name:
-          - xorg
-          - xfce4
-          - lightdm
-          - lightdm-gtk-greeter
-          - firefox
-      when: inventory_hostname == 'employee'
+        - name: Install firewall tooling
+          ansible.builtin.apt:
+            name: nftables
+
+        - name: Install service dependencies
+          ansible.builtin.apt:
+            name: "{{ packages[inventory_hostname] }}"
+            policy_rc_d: 101
+          environment:
+            DEBIAN_FRONTEND: noninteractive
+          when: inventory_hostname in packages
+
+        - name: Install the Employee desktop and browser
+          ansible.builtin.apt:
+            name:
+              - xorg
+              - xfce4
+              - lightdm
+              - lightdm-gtk-greeter
+              - firefox
+          when: inventory_hostname == 'employee'
+      always:
+        - name: Apply the saved firewall rules again
+          ansible.builtin.systemd_service:
+            name: nftables
+            state: restarted
+          when: firewall_rules.stat.exists

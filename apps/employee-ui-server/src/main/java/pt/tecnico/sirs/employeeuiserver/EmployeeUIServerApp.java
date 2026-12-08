@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.javalin.Javalin;
 import io.javalin.http.Context;
 import pt.tecnico.sirs.common.Debug;
+import pt.tecnico.sirs.common.Limits;
 import pt.tecnico.sirs.common.Tls;
 
 import java.io.IOException;
@@ -32,11 +33,16 @@ public class EmployeeUIServerApp {
     private static final String COOKIE = "__Host-session";
     private static final String COOKIE_ATTRIBUTES = "; Path=/; Secure; HttpOnly; SameSite=Strict";
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final Set<String> MANAGER_ONLY = Set.of("/cases", "/cases/assign", "/cases/remove");
+    private static final Set<String> MANAGER_ONLY = Set.of("/cases", "/cases/assign", "/cases/remove-access",
+            "/cases/revoke-certificate");
 
     private final SessionStore sessions = new SessionStore();
     // login attempts of each client address
-    private final RateLimiter loginAttempts = new RateLimiter(10, Duration.ofMinutes(1), Clock.systemUTC());
+    // asking for the nonce of a login: more often than a login, since each login needs one
+    /** Logins per minute and address; the tests raise it with LOGIN_ATTEMPTS_PER_MINUTE. A challenge is asked for before each login. */
+    private static final int LOGINS_PER_MINUTE = Integer.parseInt(System.getenv().getOrDefault("LOGIN_ATTEMPTS_PER_MINUTE", "10"));
+    private final RateLimiter challengeRequests = new RateLimiter(3 * LOGINS_PER_MINUTE, Duration.ofMinutes(1), Clock.systemUTC());
+    private final RateLimiter loginAttempts = new RateLimiter(LOGINS_PER_MINUTE, Duration.ofMinutes(1), Clock.systemUTC());
     private final Backend auth;
     private final Backend cases;
 
@@ -54,13 +60,21 @@ public class EmployeeUIServerApp {
 
         Javalin.create(config -> {
             Tls.listen(config);
+            // evidence passes through here, so the default of about 1 MB is far too small
+            config.http.maxRequestSize = Limits.maxRequestBytes();
             config.routes.get("/health", ctx -> ctx.json(Map.of("service", "employee-ui-server", "status", "ok")));
             config.routes.before(ctx -> ctx.header("Cache-Control", "no-store"));
 
             // no session needed
+            config.routes.post("/auth/challenge", app::challenge);
             config.routes.post("/auth/login", app::login);
 
             config.routes.post("/auth/logout", app::logout);
+
+            // session needed, managers only: the commands on accounts and certificates, kept by the Auth server
+            config.routes.post("/auth/disable-account", ctx -> app.toAuth(ctx, "/accounts/disable"));
+            config.routes.post("/auth/enable-account", ctx -> app.toAuth(ctx, "/accounts/enable"));
+            config.routes.post("/auth/revoke-certificate", ctx -> app.toAuth(ctx, "/certificates/revoke"));
 
             // session needed
             // POST only, so that case ids travel in the body and never in a URL
@@ -72,6 +86,15 @@ public class EmployeeUIServerApp {
                 ctx.status(502).json(Map.of("error", "service unavailable"));
             });
         }).start();
+    }
+
+    /** The first step of a login: the Auth server's nonce, which the client signs. Needs no session. */
+    private void challenge(Context ctx) throws IOException, InterruptedException {
+        if (!challengeRequests.allow(ctx.ip())) {
+            ctx.status(429).json(Map.of("error", "too many attempts"));
+            return;
+        }
+        relay(ctx, auth.send("POST", "/challenge", ctx.bodyAsBytes(), ctx.contentType(), origin(ctx), null));
     }
 
     private void login(Context ctx) throws IOException, InterruptedException {
@@ -157,6 +180,36 @@ public class EmployeeUIServerApp {
             throw new IOException("Incomplete reply from the Auth server");
         }
         return tokens;
+    }
+
+    /**
+     * A manager's command to the Auth server (disable or enable an account, revoke a certificate). The Auth server
+     * checks the manager's token and their signature again. When an account is disabled, its sessions end here
+     * at once, since every request goes through this server.
+     */
+    private void toAuth(Context ctx, String authPath) throws IOException, InterruptedException {
+        String clientOrigin = origin(ctx);
+        var session = sessions.findWithFreshToken(ctx.cookie(COOKIE), token -> refresh(token, clientOrigin));
+        if (session.isEmpty()) {
+            clearCookie(ctx);
+            ctx.status(401).json(Map.of("error", "not logged in"));
+            return;
+        }
+        if (!session.get().role().equals("manager")) {
+            Debug.log("employee-ui-server", "REFUSED: " + authPath + " is for managers only");
+            ctx.status(403).json(Map.of("error", "managers only"));
+            return;
+        }
+        var response = auth.send("POST", authPath, ctx.bodyAsBytes(), ctx.contentType(), clientOrigin,
+                session.get().accessToken());
+        if (response.statusCode() == 200 && authPath.equals("/accounts/disable")) {
+            String userId = JSON.readTree(response.body()).path("userId").asText();
+            if (!userId.isEmpty()) {
+                Debug.log("employee-ui-server", "account " + userId + " disabled: " + sessions.removeUser(userId)
+                        + " session(s) ended");
+            }
+        }
+        relay(ctx, response);
     }
 
     private void toCaseManager(Context ctx) throws IOException, InterruptedException {

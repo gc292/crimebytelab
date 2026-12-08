@@ -48,9 +48,25 @@ final class UserStore {
     private static final String DUMMY_HASH = "$2a$12$BIABDJUF4VO9RLJVYlMESuZzswfdu1ZSOb5NeXk8CkZ8p9ye/cAtW";
 
     private final Clock clock;
+    private final AuthState state;
 
-    UserStore(Clock clock) {
+    UserStore(Clock clock, AuthState state) {
         this.clock = clock;
+        this.state = state;
+    }
+
+    Optional<User> findById(String id) {
+        return accounts.values().stream().map(account -> account.user).filter(user -> user.id().equals(id)).findFirst();
+    }
+
+    /** The account of this user name, without checking any password. */
+    Optional<User> find(String username) {
+        var account = accounts.get(username.toLowerCase(Locale.ROOT));
+        return account == null ? Optional.empty() : Optional.of(account.user);
+    }
+
+    boolean isDisabled(String userId) {
+        return state.isDisabled(userId);
     }
 
     Optional<User> authenticate(String username, String password) {
@@ -70,7 +86,8 @@ final class UserStore {
             }
             if (correct) {
                 account.failures = 0;
-                return Optional.of(account.user);
+                // a disabled account answers like a wrong password, after the same work
+                return state.isDisabled(account.user.id()) ? Optional.empty() : Optional.of(account.user);
             }
             account.failures++;
             if (account.failures >= FREE_FAILURES) {
