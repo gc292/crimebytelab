@@ -114,7 +114,7 @@ The certificate tools are in [ca/](ca). The Employee CA signs the certificates o
 
 ## Java service preparation (under review)
 
-`make servers` runs [servers.yml](servers.yml). It creates the service account and data directories, sets file permissions and writes `/etc/crimebytelab/service.env`. It does not deploy or start the Auth, Case Manager or Vault JARs. The UI has a separate [HTTPS setup script](config/employee-ui-server/https.sh) and systemd unit.
+`make servers` runs [servers.yml](servers.yml). It creates the service account and data directories, sets file permissions and writes `/etc/crimebytelab/service.env`. It does not deploy or start the Auth, Case Manager or Vault JARs: their `config/<machine>/deploy.sh` does. The UI has a separate [HTTPS setup script](config/employee-ui-server/https.sh) and systemd unit.
 
 The database name and application role are defined in [database-config.yml](database-config.yml); VM addresses stay in [topology.yml](topology.yml). Both database and service configuration through Ansible are pending review against the agreed package-only scope; certificate distribution is an accepted exception.
 
@@ -129,7 +129,7 @@ AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 ```
 
-The units used for Auth, Case Manager and Vault validation are saved under each VM’s `config/<machine>/systemd/` directory. They load `/etc/crimebytelab/tls/keystore.env` and `/etc/crimebytelab/service.env`, run `/opt/crimebytelab/<machine>.jar` as the `crimebytelab` service user, and grant this capability. These services were manually installed for VM validation; `make servers` still only prepares settings and does not install the JARs or units. The local test runner explicitly uses ports 9443–9446 on one host and needs no privileged-port capability.
+The units used for Auth, Case Manager and Vault validation are saved under each VM’s `config/<machine>/systemd/` directory. They load `/etc/crimebytelab/tls/keystore.env` and `/etc/crimebytelab/service.env`, run `/opt/crimebytelab/<machine>.jar` as the `crimebytelab` service user, and grant this capability. `make servers` only prepares settings; `deploy.sh` in each of these three directories installs the JAR (uploaded to `/home/vagrant/<machine>.jar`) and the unit, then enables and restarts the service. Run it inside the VM with `sudo bash /mnt/crimebytelab-config/deploy.sh` (`--check` validates the certificate, keys, settings and JAR without changing anything). The local test runner explicitly uses ports 9443–9446 on one host and needs no privileged-port capability.
 
 ## UI application firewall
 

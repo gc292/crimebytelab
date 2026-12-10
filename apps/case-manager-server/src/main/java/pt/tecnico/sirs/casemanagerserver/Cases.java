@@ -6,7 +6,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.javalin.config.JavalinConfig;
 import io.javalin.http.Context;
 import java.io.IOException;
-import java.net.InetAddress;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -31,9 +30,6 @@ final class Cases {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String UI_SERVER =
         "CN=employee-ui-server,O=CrimeByteLab";
-    // Internal: the request came from the UI network. External: it came through the VPN (10.10.90.0/24).
-    // Anything else is recorded as external as well, the less trusted of the two.
-    private static final String UI_NETWORK = "10.10.20.";
 
     private final TokenVerifier tokens;
     private final Database db;
@@ -841,14 +837,13 @@ final class Cases {
         Database.update(
             connection,
             """
-            INSERT INTO audit_log (user_id, case_id, evidence_id, op, source_ip, origin, token_id, detail)
-            VALUES (?, ?, ?, ?, ?::inet, ?, ?, ?::jsonb)""",
+            INSERT INTO audit_log (user_id, case_id, evidence_id, op, source_ip, token_id, detail)
+            VALUES (?, ?, ?, ?, ?::inet, ?, ?::jsonb)""",
             call.userId,
             call.caseId,
             call.evidenceId,
             call.operation,
             address,
-            origin(address),
             String.valueOf(call.token.getId()),
             json
         );
@@ -872,23 +867,5 @@ final class Cases {
             address = forwarded;
         }
         return address.replaceAll("[\\[\\]]", "");
-    }
-
-    private static String origin(String address) {
-        try {
-            // loopback only happens in the local test, where everything runs on one machine
-            if (
-                InetAddress.getByName(address).isLoopbackAddress() ||
-                address.startsWith(UI_NETWORK)
-            ) {
-                return "internal";
-            }
-        } catch (IOException e) {
-            Debug.log(
-                "case-manager-server",
-                "unreadable client address, recorded as external"
-            );
-        }
-        return "external";
     }
 }

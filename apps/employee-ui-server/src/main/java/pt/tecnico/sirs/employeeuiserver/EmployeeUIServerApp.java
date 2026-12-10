@@ -286,8 +286,8 @@ public class EmployeeUIServerApp {
 
     /**
      * A manager's command to the Auth server (disable or enable an account, revoke a certificate). The Auth server
-     * checks the manager's token and their signature again. When an account is disabled, its sessions end here
-     * at once, since every request goes through this server.
+     * checks the manager's token and their signature again. When an account is disabled, or a certificate someone
+     * logged in with is revoked, those sessions end here at once, since every request goes through this server.
      */
     private void toAuth(Context ctx, String authPath)
         throws IOException, InterruptedException
@@ -330,6 +330,22 @@ public class EmployeeUIServerApp {
                         userId +
                         " disabled: " +
                         sessions.removeUser(userId) +
+                        " session(s) ended"
+                );
+            }
+        }
+        if (
+            response.statusCode() == 200 &&
+            authPath.equals("/certificates/revoke")
+        ) {
+            // the Auth server names who logged in with the revoked certificate
+            for (var userId : JSON.readTree(response.body()).path("userIds")) {
+                Debug.log(
+                    "employee-ui-server",
+                    "certificate revoked, user " +
+                        userId.asText() +
+                        ": " +
+                        sessions.removeUser(userId.asText()) +
                         " session(s) ended"
                 );
             }

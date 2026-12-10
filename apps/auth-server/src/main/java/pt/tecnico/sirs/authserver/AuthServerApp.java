@@ -150,6 +150,7 @@ public class AuthServerApp {
         );
 
         String failure = null;
+        String serial = null; // of the certificate this login is bound to
         if (!challenged) {
             failure = "no_challenge";
         } else if (user.isEmpty()) {
@@ -174,11 +175,8 @@ public class AuthServerApp {
                     ),
                     Instant.now()
                 );
-                if (
-                    state.isRevoked(
-                        StatementVerifier.serialOf(signed.certificate())
-                    )
-                ) {
+                serial = StatementVerifier.serialOf(signed.certificate());
+                if (state.isRevoked(serial)) {
                     failure = "certificate_revoked";
                 }
             } catch (StatementVerifier.Rejected e) {
@@ -192,7 +190,7 @@ public class AuthServerApp {
             return;
         }
         log(ctx, "login_ok", user.get().username());
-        reply(ctx, user.get(), refreshTokens.start(user.get()), "pwd", "cert");
+        reply(ctx, user.get(), refreshTokens.start(user.get(), serial), "pwd", "cert");
     }
 
     private void refresh(Context ctx, JsonNode body) {
@@ -391,13 +389,25 @@ public class AuthServerApp {
             ctx.status(500).json(Map.of("error", "internal error"));
             return;
         }
+        // the key may be in someone else's hands: every login made with it ends now, and the UI server ends
+        // those users' sessions (an access token already issued still lasts until it expires)
+        var endedUsers = refreshTokens.revokeSerial(serial);
         log(
             ctx,
             "certificate_revoked_by_" + manager.token().getSubject(),
             serial
         );
         ctx.json(
-            Map.of("serial", serial, "revoked", true, "alreadyRevoked", !added)
+            Map.of(
+                "serial",
+                serial,
+                "revoked",
+                true,
+                "alreadyRevoked",
+                !added,
+                "userIds",
+                endedUsers
+            )
         );
     }
 

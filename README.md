@@ -105,11 +105,13 @@ Run these on the host, from the repository root, in this order.
     infra/scripts/configure-wireguard-peers.sh
     ```
 
-6. Build the Java applications and copy the Employee UI server to its VM:
+6. Build the Java applications and copy each server to its VM:
 
     ```sh
     mvn clean package
-    vagrant upload apps/employee-ui-server/target/employee-ui-server-1.0-SNAPSHOT.jar /home/vagrant/employee-ui-server.jar employee-ui-server
+    for vm in employee-ui-server auth-server case-manager-server key-vault; do
+        vagrant upload apps/$vm/target/$vm-1.0-SNAPSHOT.jar /home/vagrant/$vm.jar $vm
+    done
     ```
 
 ## Start the system
@@ -121,14 +123,22 @@ Run these on the host, from the repository root, in this order.
     vagrant ssh employee -c 'sudo bash /mnt/crimebytelab-config/wireguard.sh'
     ```
 
-2. Install and start the Employee UI server, then apply its firewall:
+2. Install and start the Auth server, the Case Manager and the Key Vault (each also has a `firewall.sh`, and Auth and the Case Manager a `network.sh`, see [infra/README.md](infra/README.md)):
+
+    ```sh
+    for vm in auth-server case-manager-server key-vault; do
+        vagrant ssh $vm -c 'sudo bash /mnt/crimebytelab-config/deploy.sh'
+    done
+    ```
+
+3. Install and start the Employee UI server, then apply its firewall:
 
     ```sh
     vagrant ssh employee-ui-server -c 'sudo bash /mnt/crimebytelab-config/https.sh'
     vagrant ssh employee-ui-server -c 'sudo bash /mnt/crimebytelab-config/firewall.sh'
     ```
 
-3. Prepare the Employee's browser credentials. Log in first, because the script asks for a password to protect the `.p12` file:
+4. Prepare the Employee's browser credentials. Log in first, because the script asks for a password to protect the `.p12` file:
 
     ```sh
     vagrant ssh employee

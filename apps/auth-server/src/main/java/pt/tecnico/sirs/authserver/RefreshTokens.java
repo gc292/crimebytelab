@@ -12,6 +12,8 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 
 /**
@@ -26,6 +28,7 @@ final class RefreshTokens {
 
     private record Entry(
         UserStore.User user,
+        String serial, // of the certificate the login was signed with
         UUID family,
         Instant expiresAt,
         boolean used
@@ -41,11 +44,11 @@ final class RefreshTokens {
         this.lifetime = lifetime;
     }
 
-    synchronized String start(UserStore.User user) {
+    synchronized String start(UserStore.User user, String serial) {
         Instant now = clock.instant();
         entries.values().removeIf(entry -> !now.isBefore(entry.expiresAt()));
         return add(
-            new Entry(user, UUID.randomUUID(), now.plus(lifetime), false)
+            new Entry(user, serial, UUID.randomUUID(), now.plus(lifetime), false)
         );
     }
 
@@ -65,7 +68,13 @@ final class RefreshTokens {
         }
         entries.put(
             hash(token),
-            new Entry(entry.user(), entry.family(), entry.expiresAt(), true)
+            new Entry(
+                entry.user(),
+                entry.serial(),
+                entry.family(),
+                entry.expiresAt(),
+                true
+            )
         );
         return Optional.of(
             new Rotated(
@@ -73,6 +82,7 @@ final class RefreshTokens {
                 add(
                     new Entry(
                         entry.user(),
+                        entry.serial(),
                         entry.family(),
                         entry.expiresAt(),
                         false
@@ -95,6 +105,18 @@ final class RefreshTokens {
     /** Ends every login of a user, for example when their account is disabled. */
     synchronized void revokeUser(String userId) {
         entries.values().removeIf(entry -> entry.user().id().equals(userId));
+    }
+
+    /** Ends every login of whoever logged in with this certificate; returns their user ids. */
+    synchronized Set<String> revokeSerial(String serial) {
+        Set<String> users = new TreeSet<>();
+        entries.values().forEach(entry -> {
+            if (serial.equals(entry.serial())) {
+                users.add(entry.user().id());
+            }
+        });
+        users.forEach(this::revokeUser);
+        return users;
     }
 
     private void revokeFamily(UUID family) {

@@ -102,7 +102,6 @@ CREATE TABLE IF NOT EXISTS audit_log (
     evidence_id UUID,
     op          TEXT        NOT NULL,
     source_ip   INET        NOT NULL,                      -- from X-Client-Origin
-    origin      TEXT        NOT NULL CHECK (origin IN ('internal', 'external')),
     token_id    TEXT        NOT NULL,                      -- JWT jti
     detail      JSONB,
     prev_hash   BYTEA       NOT NULL,
@@ -121,6 +120,10 @@ ALTER TABLE signed_actions DROP CONSTRAINT IF EXISTS signed_actions_action_check
 ALTER TABLE signed_actions ADD CONSTRAINT signed_actions_action_check
     CHECK (action IN ('case_assignment', 'assignment_revocation', 'evidence_transfer',
                       'evidence_download', 'certificate_revocation'));
+-- Employees only reach the UI through the VPN (9 December), so internal/external said nothing: the
+-- origin column was dropped, source_ip (the tunnel address) stays. Rows written before keep the hash
+-- they were given, which covered their origin.
+ALTER TABLE audit_log DROP COLUMN IF EXISTS origin;
 -- A revocation of a certificate is not about any case.
 ALTER TABLE signed_actions ALTER COLUMN case_id DROP NOT NULL;
 ALTER TABLE cases DROP CONSTRAINT IF EXISTS cases_status_check;
@@ -135,7 +138,7 @@ BEGIN
     NEW.row_hash := digest(NEW.prev_hash || convert_to(concat_ws('|',
         NEW.id, to_char(NEW.ts AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US'),
         NEW.user_id, NEW.case_id, NEW.evidence_id, NEW.op, NEW.source_ip,
-        NEW.origin, NEW.token_id, NEW.detail), 'UTF8'), 'sha256');
+        NEW.token_id, NEW.detail), 'UTF8'), 'sha256');
     RETURN NEW;
 END $$;
 

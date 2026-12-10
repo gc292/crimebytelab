@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+config_dir=$(cd -- "$(dirname -- "$0")" && pwd)
+if [[ $EUID -ne 0 ]]; then
+    echo "Run this script with sudo." >&2
+    exit 1
+fi
+
+service=key-vault
+tls_dir=/etc/crimebytelab/tls
+jar=/home/vagrant/$service.jar
+# make distribute-certs and make servers come first: certificate, key-encryption key, service user and settings
+openssl verify -CAfile "$tls_dir/infra-ca.pem" -purpose sslserver "$tls_dir/cert.pem"
+for file in "$tls_dir/keystore.p12" "$tls_dir/truststore.p12" "$tls_dir/keystore.env" \
+    "$tls_dir/kek.bin" /etc/crimebytelab/service.env "$jar"; do
+    test -s "$file" || {
+        echo "Missing or empty: $file" >&2
+        exit 1
+    }
+done
+id crimebytelab >/dev/null
+
+if [[ ${1:-} == "--check" ]]; then
+    exit 0
+fi
+
+install -D -m 644 "$jar" "/opt/crimebytelab/$service.jar"
+install -m 644 "$config_dir/systemd/$service.service" /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable "$service"
+systemctl restart "$service"
