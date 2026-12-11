@@ -211,15 +211,20 @@ download_body() {
         "$(b64 <"$f")" "$(openssl dgst -sha256 -sign "pki/employees/$2/key.pem" "$f" | b64)" \
         "$(openssl x509 -in "pki/employees/$2/cert.pem" -outform DER | b64)"
 }
-# post <expected status> <name> <token> <path> <body>
+# post <expected status> <name> <token> <path> <body> [machine whose certificate is used, default the UI server]
 post() {
-    local code
-    code=$(curl -s -o "$work/raw.out" -w '%{http_code}' --cert pki/vms/employee-ui-server/cert.pem --key pki/vms/employee-ui-server/key.pem \
+    local code machine=${6:-employee-ui-server}
+    code=$(curl -s -o "$work/raw.out" -w '%{http_code}' --cert "pki/vms/$machine/cert.pem" --key "pki/vms/$machine/key.pem" \
         --cacert pki/infra-ca/cert.pem -X POST -H 'Content-Type: application/json' -H 'X-Client-Origin: 10.10.90.2' \
         -H "Authorization: Bearer $3" -d "$5" "https://127.0.0.1:9445$4")
     equals "$2" "$code" "$1"
 }
 signed_downloads() { psql_ "select count(*) from signed_actions where evidence_id='$EV' and action='evidence_download'"; }
+
+post 200 "valid token from the UI server" "$T_BOB" /cases/list '{}'
+for machine in employee auth-server key-vault; do
+    post 403 "valid token, but the certificate of $machine" "$T_BOB" /cases/list '{}' "$machine"
+done
 
 cli bob assign-case "$CASE" $CHARLIE >/dev/null # charlie may read the case again
 before=$(signed_downloads)
