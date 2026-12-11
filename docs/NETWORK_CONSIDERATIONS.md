@@ -43,7 +43,7 @@ The matrix describes **new application connections over the application interfac
 | VPN-01 | Enrolled WireGuard peer; lab endpoint `10.10.10.10` | UI external `10.10.10.11:51820` | UDP | WireGuard peer keys | UI `eth1` INPUT/OUTPUT. The client's UDP port is dynamic; UI uses source port 51820. |
 | APP-01 | Employee tunnel `10.10.90.2` | UI tunnel `10.10.90.1:443` | TCP | Java mTLS; login/session for application operations | UI `wg0` INPUT/OUTPUT |
 | APP-02 | UI `10.10.20.11` | Auth `10.10.40.11:443` | TCP | Java mTLS; Auth checks the UI identity | UI, Internal Firewall and Auth |
-| APP-03 | UI `10.10.20.11` | Case Manager `10.10.50.12:443` | TCP | Java mTLS, JWT and operation permissions | UI, Internal Firewall and Case Manager |
+| APP-03 | UI `10.10.20.11` | Case Manager `10.10.50.12:443` | TCP | Java mTLS; Case Manager checks the UI identity, JWT and operation permissions | UI, Internal Firewall and Case Manager |
 | DATA-01 | Case Manager `10.10.50.12` | Case DB `10.10.50.22:5432` | TCP | PostgreSQL TLS, verified server certificate and SCRAM password | Case Manager and Case DB local firewalls; `pg_hba.conf` |
 | KEY-01 | Case Manager `10.10.50.12` | Key Vault `10.10.50.32:443` | TCP | Java mTLS; Vault checks the Case Manager identity | Case Manager and Vault local firewalls |
 

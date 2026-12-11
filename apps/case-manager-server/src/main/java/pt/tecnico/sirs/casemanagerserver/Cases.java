@@ -119,7 +119,7 @@ final class Cases {
         );
     }
 
-    /** The only way to add a command, so none can skip the check of the token. */
+    /** The only way to add a command, so none can skip the checks of the caller and the token. */
     private void route(
         JavalinConfig config,
         String path,
@@ -127,6 +127,14 @@ final class Cases {
         Command command
     ) {
         config.routes.post(path, ctx -> {
+            if (!fromUiServer(ctx)) {
+                Debug.log(
+                    "case-manager-server",
+                    operation + " REFUSED: caller is not the UI server"
+                );
+                ctx.status(403).json(Map.of("error", "not allowed"));
+                return;
+            }
             var token = tokens.verify(ctx.header("Authorization"));
             if (token.isEmpty()) {
                 ctx.status(401).json(Map.of("error", "invalid token"));
@@ -849,17 +857,24 @@ final class Cases {
         );
     }
 
-    /** X-Client-Origin is only believed when the caller is the Employee UI server. */
-    private static String clientAddress(Context ctx) {
+    /** mTLS accepts every certificate of the Infra CA, so the caller is checked here too. */
+    private static boolean fromUiServer(Context ctx) {
         var chain = (X509Certificate[]) ctx
             .req()
             .getAttribute("jakarta.servlet.request.X509Certificate");
+        return (
+            chain != null &&
+            chain[0].getSubjectX500Principal().getName().equals(UI_SERVER)
+        );
+    }
+
+    /** X-Client-Origin is only believed when the caller is the Employee UI server. */
+    private static String clientAddress(Context ctx) {
         String forwarded = ctx.header("X-Client-Origin");
         String address = ctx.ip();
         if (
             forwarded != null &&
-            chain != null &&
-            chain[0].getSubjectX500Principal().getName().equals(UI_SERVER) &&
+            fromUiServer(ctx) &&
             forwarded.matches(
                 "[0-9.]{7,15}|\\[?[0-9a-fA-F:.]*:[0-9a-fA-F:.]*\\]?"
             )
