@@ -190,10 +190,16 @@ keytool -importcert -noprompt -alias infra-ca -file crimebytelab-infra-ca.crt -k
 Then run it, with the system started:
 
 ```sh
-sh employee-cli/bin/employee-cli
+bash /mnt/crimebytelab-config/cli.sh
 ```
 
-`health` should answer `200`, which shows that mTLS worked.
+The script sets the environment (`TLS_DIR`, `SERVER_URL`, and `SIGNING_DIR` if `~/signing` exists), makes the two stores above if they are missing, and starts the CLI. `health` should answer `200`, which shows that mTLS worked.
+
+To have the CLI open by itself whenever you log in to the Employee, run this once (`cli.sh --remove` undoes it). Only an interactive `vagrant ssh employee` is affected, not `vagrant ssh employee -c '...'`, and `exit` leaves the CLI in the normal shell:
+
+```sh
+vagrant ssh employee -c 'bash /mnt/crimebytelab-config/cli.sh --install'
+```
 
 ## Local test without VMs
 

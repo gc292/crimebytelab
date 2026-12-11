@@ -76,6 +76,16 @@ final class UserStore {
             .findFirst();
     }
 
+    /** Every account, by user name. Nothing secret: no hashes. */
+    java.util.List<User> all() {
+        return accounts
+            .values()
+            .stream()
+            .map(account -> account.user)
+            .sorted(java.util.Comparator.comparing(User::username))
+            .toList();
+    }
+
     /** The account of this user name, without checking any password. */
     Optional<User> find(String username) {
         var account = accounts.get(username.toLowerCase(Locale.ROOT));

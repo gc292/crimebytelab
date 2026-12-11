@@ -113,6 +113,12 @@ final class Cases {
         );
         route(
             config,
+            "/cases/audit",
+            "read_audit",
+            managerOnly(this::readAudit)
+        );
+        route(
+            config,
             "/cases/revoke-certificate",
             "revoke_certificate",
             managerOnly(this::revokeCertificate)
@@ -211,6 +217,63 @@ final class Cases {
         });
     }
 
+    /**
+     * The latest entries of the audit log (newest first), optionally of one case, and whether the hash chain is
+     * intact: every row must carry the hash of the row before it. Reading the log is itself recorded in it.
+     */
+    private void readAudit(Call call) throws Exception {
+        var body = body(call);
+        int limit = Math.max(1, Math.min(200, body.path("limit").asInt(20)));
+        String number = body.path("caseId").asText("");
+        call.detail.put("limit", String.valueOf(limit));
+        if (!number.isEmpty()) {
+            call.detail.put("case", number);
+        }
+        db.transaction(connection -> {
+            var rows = Database.query(
+                connection,
+                """
+                SELECT a.id, a.ts, a.user_id, c.number AS case_number, a.evidence_id, a.op,
+                       host(a.source_ip) AS source_ip, a.detail::text AS detail
+                FROM audit_log a LEFT JOIN cases c ON c.id = a.case_id
+                WHERE (? = '' OR c.number = ?)
+                ORDER BY a.id DESC LIMIT ?""",
+                number,
+                number,
+                limit
+            );
+            var broken = Database.query(
+                connection,
+                """
+                SELECT count(*) AS broken FROM (
+                    SELECT prev_hash, lag(row_hash) OVER (ORDER BY id) AS before FROM audit_log) t
+                WHERE before IS NOT NULL AND prev_hash <> before"""
+            );
+            audit(connection, call, "ok");
+            var entries = new java.util.ArrayList<Map<String, Object>>();
+            for (var row : rows) {
+                var entry = new java.util.LinkedHashMap<String, Object>();
+                entry.put("id", String.valueOf(row.get("id")));
+                entry.put("time", String.valueOf(row.get("ts")));
+                entry.put("userId", String.valueOf(row.get("user_id")));
+                entry.put("case", row.get("case_number") == null ? "" : row.get("case_number"));
+                entry.put("op", row.get("op"));
+                entry.put("sourceIp", String.valueOf(row.get("source_ip")));
+                entry.put("detail", row.get("detail") == null ? "" : row.get("detail"));
+                entries.add(entry);
+            }
+            call.ctx.json(
+                Map.of(
+                    "chainIntact",
+                    ((Number) broken.get(0).get("broken")).longValue() == 0,
+                    "entries",
+                    entries
+                )
+            );
+            return null;
+        });
+    }
+
     private void read(Call call) throws Exception {
         String number = field(body(call), "caseId", 100);
         call.detail.put("case", number);
@@ -255,6 +318,26 @@ final class Cases {
                 items.add(item);
             }
             answer.put("evidence", items);
+            if (call.isManager()) {
+                // who has, or had, access: only for managers, since an examiner has no need to know their colleagues
+                var people = new java.util.ArrayList<Map<String, Object>>();
+                for (var row : Database.query(
+                    connection,
+                    """
+                    SELECT user_id, assigned_by, assigned_at, revoked_at
+                    FROM case_assignments WHERE case_id = ? ORDER BY assigned_at""",
+                    found.id()
+                )) {
+                    var person = new LinkedHashMap<String, Object>();
+                    person.put("userId", String.valueOf(row.get("user_id")));
+                    person.put("active", row.get("revoked_at") == null);
+                    person.put("assignedBy", String.valueOf(row.get("assigned_by")));
+                    person.put("assignedAt", String.valueOf(row.get("assigned_at")));
+                    person.put("revokedAt", row.get("revoked_at") == null ? "" : String.valueOf(row.get("revoked_at")));
+                    people.add(person);
+                }
+                answer.put("assignments", people);
+            }
             audit(connection, call, "ok");
             call.ctx.json(answer);
             return null;
@@ -570,33 +653,32 @@ final class Cases {
 
     private void create(Call call) throws Exception {
         var body = body(call);
-        String number = field(body, "number", 100);
         String title = field(body, "title", 200);
         String requester = field(body, "requester", 200);
-        call.detail.put("case", number);
 
         var key = new byte[32]; // AES-256, only ever stored wrapped by the Key Vault
         new SecureRandom().nextBytes(key);
         byte[] wrapped = wrapKey(key);
 
-        db.transaction(connection -> {
+        // The number is never chosen by the client: the database issues it from a sequence (CBL-<year>-<counter>),
+        // so two managers creating a case at the same moment cannot get the same one.
+        String number = db.transaction(connection -> {
             var created = Database.query(
                 connection,
                 """
                 INSERT INTO cases (number, title, requester, wrapped_key, created_by)
-                VALUES (?, ?, ?, ?, ?) ON CONFLICT (number) DO NOTHING RETURNING id""",
-                number,
+                VALUES ('CBL-' || to_char(now(), 'YYYY') || '-' || lpad(nextval('case_number_seq')::text, 4, '0'),
+                        ?, ?, ?, ?) RETURNING id, number""",
                 title,
                 requester,
                 wrapped,
                 call.userId
             );
-            if (created.isEmpty()) {
-                throw new Refused(409, "case number already exists");
-            }
             call.caseId = (UUID) created.get(0).get("id");
+            String issued = (String) created.get(0).get("number");
+            call.detail.put("case", issued);
             audit(connection, call, "ok");
-            return null;
+            return issued;
         });
         call.ctx.status(201).json(Map.of("caseId", number));
     }
