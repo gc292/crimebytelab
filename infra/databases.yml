@@ -1,4 +1,4 @@
-# DRAFT, never run on the VMs. Creates each database, its application role, the tables with
+# Creates each database, its application role, the tables with
 # their grants and triggers, and turns on TLS. Run `make databases` after `make pki` and
 # `make deps`. Every task can be repeated.
 #
@@ -48,6 +48,28 @@
         - { src: key.pem, dest: server.key, mode: "0600" }
         - { src: cert.pem, dest: server.crt, mode: "0644" }
       notify: Restart PostgreSQL
+
+    # After a reboot PostgreSQL used to start before the VM's own address was assigned, could not listen
+    # on it ("Cannot assign requested address") and stayed down. Wait for the network, and for the address.
+    - name: Make PostgreSQL wait for its address at boot
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/postgresql@.service.d/crimebytelab-wait-for-address.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          # Managed by Ansible (infra/databases.yml)
+          [Unit]
+          After=network-online.target
+          Wants=network-online.target
+          [Service]
+          ExecStartPre=/bin/sh -c 'for i in $$(seq 60); do ip -4 -o addr show | grep -q " inet {{ listen_ip }}/" && exit 0; sleep 1; done; echo "address {{ listen_ip }} did not appear" >&2; exit 1'
+      register: wait_for_address
+
+    - name: Reload systemd after that change
+      ansible.builtin.systemd:
+        daemon_reload: true
+      when: wait_for_address.changed
 
     # Listen only on this machine's own address, require TLS 1.3, store passwords as SCRAM hashes.
     - name: Set the server options

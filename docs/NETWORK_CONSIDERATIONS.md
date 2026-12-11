@@ -95,13 +95,18 @@ Six regression tests and the full Maven build passed. On the VMs, an issued-at t
 
 ## Remaining validation
 
-The main workflow is validated, but the following VM scenarios remain open:
+The main workflow is validated. Since the record above, these scenarios were also checked by hand on the VMs (9 to 10 December, VirtualBox, VMs rebuilt from scratch); the negative network tests of the record above were not repeated:
 
-- Disable and re-enable accounts, checking active sessions and subsequent login attempts.
-- Revoke personal signing certificates and distinguish that from operational revocation of mTLS certificates and WireGuard peers.
-- Exercise refresh-token rotation/reuse and the full session-expiry lifecycle.
-- Recover from service failures/restarts and restore persistent data and keys without losing access to encrypted evidence.
-- Reproduce the manual deployment on clean VMs or another host, including PKI distribution, database setup and service environment files.
+- **Disable and re-enable an account.** An open session of the disabled user got 401 on its next request, a new login was refused, a manager could not disable their own account (400), and after re-enabling the user logged in again.
+- **Revoke a personal signing certificate.** After the revocation at Auth and at the Case Manager, the user's open session ended at once (401 for signed and unsigned requests, no file saved), a new login was refused, the refusal survived restarting Auth and the Case Manager, other users were not affected, and a reissued certificate worked.
+- **Deploy from scratch.** All seven VMs were rebuilt twice with a script (certificates, databases, WireGuard, firewalls, services).
+
+Still open:
+
+- Operational revocation of mTLS certificates and WireGuard peers (only personal signing certificates were revoked).
+- Refresh-token rotation and reuse, and the full session-expiry lifecycle.
+- Recover from service failures and restore persistent data and keys without losing access to encrypted evidence. Only restarting Auth and the Case Manager was tried.
+- Follow the README by hand on clean VMs or another host, including PKI distribution, database setup and service environment files.
 - Complete and test management-plane and Internal Firewall control-plane restrictions; SSH is deliberately deferred for this phase.
 
 The local integration script and unit tests provide additional coverage, but they must not be presented as validation of all these scenarios on the seven-VM network.
