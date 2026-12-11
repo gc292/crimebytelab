@@ -51,6 +51,16 @@
 
     # After a reboot PostgreSQL used to start before the VM's own address was assigned, could not listen
     # on it ("Cannot assign requested address") and stayed down. Wait for the network, and for the address.
+    # systemd merges the files in <unit>.d/ into the unit, so the package's own unit file stays untouched.
+    # The folder does not exist on a new machine, and `copy` will not write into a missing folder.
+    - name: Create the folder for that change
+      ansible.builtin.file:
+        path: /etc/systemd/system/postgresql@.service.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
     - name: Make PostgreSQL wait for its address at boot
       ansible.builtin.copy:
         dest: /etc/systemd/system/postgresql@.service.d/crimebytelab-wait-for-address.conf
