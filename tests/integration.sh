@@ -151,10 +151,13 @@ equals "a refused download leaves no signed action" "$(psql_ "select count(*) fr
 check "bob assigns charlie" "$(cli bob assign-case "$CASE" $CHARLIE)" '200'
 out=$(cli bob read-case "$CASE")
 check "a manager sees who is assigned to the case" "$out" '"userId":"'$CHARLIE'","active":true'
+check "the CLI shows the assignee by name" "$out" "charlie ($CHARLIE)  active"
 refute "an examiner does not get the list of people" "$(cli charlie read-case "$CASE")" '"assignments"'
 check "charlie downloads after the assignment" "$(cli charlie download-evidence "$CASE" "$EV" "$work/charlie.bin")" 'saved 1500000 bytes'
 check "bob ends charlie's access" "$(cli bob remove-case-access "$CASE" $CHARLIE)" '200'
-check "the list shows that the access was ended" "$(cli bob read-case "$CASE")" '"userId":"'$CHARLIE'","active":false'
+out=$(cli bob read-case "$CASE")
+check "the list shows that the access was ended" "$out" '"userId":"'$CHARLIE'","active":false'
+check "the CLI says so in words" "$out" "charlie ($CHARLIE)  ENDED"
 check "charlie is refused again" "$(cli charlie download-evidence "$CASE" "$EV" "$work/again.bin")" '403'
 check "the CLI does not offer a manager command to an examiner" "$(cli charlie assign-case "$CASE" $CHARLIE)" 'only a manager'
 

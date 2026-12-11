@@ -131,7 +131,7 @@ public class EmployeeCliApp {
                 role = null;
             }
             case "list-cases" -> print(client().postJson("/cases/list", ""));
-            case "read-case" -> postCaseId("/cases/read");
+            case "read-case" -> readCase();
             case "upload-evidence" -> uploadEvidence();
             case "download-evidence" -> downloadEvidence();
             case "check-evidence" -> checkEvidence();
@@ -595,11 +595,63 @@ public class EmployeeCliApp {
     }
 
     /** Case ids travel only in request bodies, never in URLs, which end up in logs. */
-    private void postCaseId(String route)
+    /** The case, and for a manager who is (or was) assigned to it, by name: the server only knows user ids. */
+    private void readCase()
         throws IOException, GeneralSecurityException, InterruptedException
     {
-        String body = json(Map.of("caseId", ask("Case id")));
-        print(client().postJson(route, body));
+        var response = client().postJson(
+            "/cases/read",
+            json(Map.of("caseId", ask("Case id")))
+        );
+        print(response);
+        if (response.statusCode() != 200 || !"manager".equals(role)) {
+            return;
+        }
+        var assignments = JSON.readTree(response.body()).path("assignments");
+        if (!assignments.isArray()) {
+            return;
+        }
+        var names = namesById();
+        System.out.println("Assigned to this case:");
+        if (assignments.isEmpty()) {
+            System.out.println("  nobody");
+        }
+        for (var person : assignments) {
+            String id = person.path("userId").asText();
+            String by = person.path("assignedBy").asText();
+            System.out.println(
+                "  " +
+                    names.getOrDefault(id, "?") + " (" + id + ")  " +
+                    (person.path("active").asBoolean()
+                        ? "active, since " + when(person.path("assignedAt").asText())
+                        : "ENDED " + when(person.path("revokedAt").asText())) +
+                    ", assigned by " + names.getOrDefault(by, by)
+            );
+        }
+    }
+
+    /** user id to user name, from list-accounts; empty if it cannot be had. */
+    private Map<String, String> namesById() {
+        var names = new java.util.HashMap<String, String>();
+        try {
+            var response = client().postJson("/auth/list-accounts", "{}");
+            if (response.statusCode() == 200) {
+                for (var account : JSON.readTree(response.body()).path("accounts")) {
+                    names.put(
+                        account.path("userId").asText(),
+                        account.path("username").asText()
+                    );
+                }
+            }
+        } catch (IOException | GeneralSecurityException | InterruptedException e) {
+            // the ids are shown instead
+        }
+        return names;
+    }
+
+    private static String when(String time) {
+        String shown = time.replace('T', ' ');
+        return shown.length() > 19 ? shown.substring(0, 19) : shown;
     }
 
     private String ask(String label) throws IOException {
