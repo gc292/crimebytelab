@@ -66,7 +66,35 @@ VM validation is not yet a complete application acceptance test: account disabli
 
 The commands below are setup building blocks; they do not yet reproduce the complete manually validated seven-VM deployment automatically. See [deployment notes](infra/README.md) and the remaining clean-deployment validation.
 
-Run these on the host, from the repository root, in this order.
+### Where each command runs
+
+**Type every command on the host, from the repository root**, unless the text says "inside the Employee VM". The `make` targets and `infra/scripts/` connect to the VMs by themselves. The scripts in `infra/config/<vm>/` run inside that VM, where the folder is mounted at `/mnt/crimebytelab-config`; `vagrant ssh <vm> -c '...'` starts them from the host.
+
+Never run these inside a VM:
+
+| Command                                      | Where you run it             | What it changes                                                                             |
+| -------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------- |
+| `make deps`                                  | host, once                   | installs packages on all seven VMs, through Ansible (`VM=<vm>` limits it to one)            |
+| `make pki`                                   | host, once                   | only `pki/` on the host, no VM                                                              |
+| `make employee-certs`                        | host, once                   | `employee`                                                                                  |
+| `make distribute-certs`                      | host, once                   | all VMs except `employee`, through Ansible                                                  |
+| `make databases`                             | host, once                   | `case-manager-database`, through Ansible                                                    |
+| `make servers`                               | host, once                   | `employee-ui-server`, `auth-server`, `case-manager-server` and `key-vault`, through Ansible |
+| `infra/scripts/configure-wireguard-peers.sh` | host, once                   | `employee` and `employee-ui-server`                                                         |
+| `mvn clean package`                          | host, after each code change | only `target/` folders on the host, no VM                                                   |
+
+Only these scripts run inside the VMs:
+
+| Script, run inside the VM | VMs                                                                                                             | When                           |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| `network.sh`              | `employee-ui-server`, `auth-server`, `case-manager-server`                                                      | after every boot               |
+| `wireguard.sh`            | `employee`, `employee-ui-server`                                                                                | once, the VPN starts again at boot |
+| `deploy.sh`               | `auth-server`, `case-manager-server`, `key-vault`                                                               | once, and after each new JAR   |
+| `https.sh`                | `employee-ui-server` (installs the server), `employee` (prepares the browser credentials)                       | once, and after each new JAR or certificate |
+| `firewall.sh`             | all VMs except `employee`                                                                                       | once, the rules survive reboots |
+| `cli.sh`                  | `employee`                                                                                                      | each time you use the CLI      |
+
+### Steps
 
 1. Create and start the VMs (on a VirtualBox host, use `--provider=virtualbox`):
 
@@ -75,37 +103,44 @@ Run these on the host, from the repository root, in this order.
     vagrant status
     ```
 
-2. Install the packages on the VMs:
+2. Install the packages on all the VMs. Run this once, on the host: Ansible connects to each VM over SSH and installs what it needs, so do not run it inside the VMs:
 
     ```sh
     make deps
     ```
 
-3. Create the CAs (Infra CA and Employee CA) and one certificate per VM in `pki/`, which Git ignores. It also creates the key pair of the access tokens, `jwt-private.pem` and `jwt-public.pem`, in `pki/vms/auth-server/`, and the key-encryption key `kek.bin` in `pki/vms/key-vault/`. This step stays on the host and distributes nothing:
+3. Create the CAs (Infra CA and Employee CA) and one certificate per VM in `pki/`, which Git ignores. It also creates the key pair of the access tokens, `jwt-private.pem` and `jwt-public.pem`, in `pki/vms/auth-server/`, and the key-encryption key `kek.bin` in `pki/vms/key-vault/`. Run it once, on the host only; it does not touch any VM:
 
     ```sh
     make pki
     ```
 
-4. Issue and install the certificate of the Employee. The VM generates its own key, and the host signs it with the Infra CA:
+4. Put the certificates on the VMs, which must be running. First the Employee: its VM generates its own key, and the host signs the certificate with the Infra CA and installs it there:
 
     ```sh
     make employee-certs
     ```
 
-    Then copy to every VM except the Employee its own key, certificate and Java stores from `pki/vms/`, into `/etc/crimebytelab/tls/`. The Auth server also receives `jwt-private.pem`, the Case Manager only `jwt-public.pem`, and the Key Vault `kek.bin`:
+    Then the other six VMs. This command copies to each one its own key, certificate and Java stores from `pki/vms/`, into `/etc/crimebytelab/tls/`; nothing has to be copied by hand. The Auth server also receives `jwt-private.pem`, the Case Manager only `jwt-public.pem`, and the Key Vault `kek.bin`:
 
     ```sh
     make distribute-certs
     ```
 
-5. Generate the WireGuard keys and write `/etc/wireguard/wg0.conf` on both VMs:
+5. Set up the database on `case-manager-database`, then the service user, folders and settings on the four Java servers. `deploy.sh` needs them:
+
+    ```sh
+    make databases
+    make servers
+    ```
+
+6. Generate the WireGuard keys and write `/etc/wireguard/wg0.conf` on `employee` and `employee-ui-server`:
 
     ```sh
     infra/scripts/configure-wireguard-peers.sh
     ```
 
-6. Build the Java applications and copy each server to its VM:
+7. Build the Java applications on the host and copy each server to its VM:
 
     ```sh
     mvn clean package
@@ -116,14 +151,25 @@ Run these on the host, from the repository root, in this order.
 
 ## Start the system
 
-1. Start the VPN on both VMs:
+Type these on the host too. Each script runs inside the VM named in the command.
+
+1. Set up the firewall between the corporate networks, and the routes through it. The routes are lost on reboot, so repeat the loop after each boot:
+
+    ```sh
+    vagrant ssh internal-firewall -c 'sudo bash /mnt/crimebytelab-config/firewall.sh'
+    for vm in employee-ui-server auth-server case-manager-server; do
+        vagrant ssh $vm -c 'sudo bash /mnt/crimebytelab-config/network.sh'
+    done
+    ```
+
+2. Start the VPN on `employee-ui-server` and `employee`:
 
     ```sh
     vagrant ssh employee-ui-server -c 'sudo bash /mnt/crimebytelab-config/wireguard.sh'
     vagrant ssh employee -c 'sudo bash /mnt/crimebytelab-config/wireguard.sh'
     ```
 
-2. Install and start the Auth server, the Case Manager and the Key Vault (each also has a `firewall.sh`, and Auth and the Case Manager a `network.sh`, see [infra/README.md](infra/README.md)):
+3. Install and start the Auth server, the Case Manager and the Key Vault:
 
     ```sh
     for vm in auth-server case-manager-server key-vault; do
@@ -131,14 +177,22 @@ Run these on the host, from the repository root, in this order.
     done
     ```
 
-3. Install and start the Employee UI server, then apply its firewall:
+4. Apply the firewalls of those three VMs and of the database (details in [infra/README.md](infra/README.md)):
+
+    ```sh
+    for vm in auth-server case-manager-server case-manager-database key-vault; do
+        vagrant ssh $vm -c 'sudo bash /mnt/crimebytelab-config/firewall.sh'
+    done
+    ```
+
+5. Install and start the Employee UI server, then apply its firewall:
 
     ```sh
     vagrant ssh employee-ui-server -c 'sudo bash /mnt/crimebytelab-config/https.sh'
     vagrant ssh employee-ui-server -c 'sudo bash /mnt/crimebytelab-config/firewall.sh'
     ```
 
-4. Prepare the Employee's browser credentials. Log in first, because the script asks for a password to protect the `.p12` file:
+6. Prepare the Employee's browser credentials. Log in first and run the script inside the Employee VM, because it asks for a password to protect the `.p12` file:
 
     ```sh
     vagrant ssh employee
@@ -171,7 +225,7 @@ If the server does not answer, read its log with `vagrant ssh employee-ui-server
 
 ## Employee CLI
 
-The commands are `login`, `logout`, `list-cases`, `read-case` and `upload-evidence`, plus `create-case`, `assign-case` and `remove-case-access` for managers (checked by the CLI, the UI server and the Case Manager), and `help`, `health` and `exit`. The Auth server checks the password and issues the tokens; the Case Manager implements the case commands. Run `make deps VM=employee` first, so the Employee has Java 21.
+The commands are `login`, `logout`, `list-cases`, `read-case` and `upload-evidence`, plus `create-case`, `assign-case` and `remove-case-access` for managers (checked by the CLI, the UI server and the Case Manager), and `help`, `health` and `exit`. The Auth server checks the password and issues the tokens; the Case Manager implements the case commands. The Employee needs Java 21, which `make deps` (Setup, step 2) already installed.
 
 Build on the host and copy the program to the Employee. The `appassembler` plug-in writes the `employee-cli` script (and `employee-cli.bat` for Windows):
 
@@ -180,14 +234,23 @@ mvn clean package
 vagrant upload apps/employee-cli/target/appassembler /home/vagrant/employee-cli employee
 ```
 
-On the Employee (`vagrant ssh employee`), once the certificates from `make employee-certs` are there, create the Java stores. Use the same password for both:
+Still on the host, copy the signing keys of the test users `bob` and `charlie`, which `make pki` created, to `~/signing` on the Employee VM. They are needed to log in, because the CLI signs the login. Run this again if the keys are issued again:
+
+```sh
+(cd pki/employees && tar -cz names.txt */signing.p12 */signing.env) |
+    vagrant ssh employee -c 'mkdir -p -m 700 ~/signing && tar -xz -C ~/signing'
+```
+
+This is for the demonstration only: it puts the keys of both users, and their passwords, on one workstation. In real use, each employee would have only their own key.
+
+Inside the Employee VM (`vagrant ssh employee`), once the certificates from `make employee-certs` are there, create the Java stores. Use the same password for both:
 
 ```sh
 openssl pkcs12 -export -inkey tls/employee.key -in tls/employee.crt -out tls/keystore.p12
 keytool -importcert -noprompt -alias infra-ca -file crimebytelab-infra-ca.crt -keystore tls/truststore.p12 -storetype PKCS12
 ```
 
-Then run it, with the system started:
+Then, still inside the Employee VM, run it with the system started:
 
 ```sh
 bash /mnt/crimebytelab-config/cli.sh
@@ -195,7 +258,7 @@ bash /mnt/crimebytelab-config/cli.sh
 
 The script sets the environment (`TLS_DIR`, `SERVER_URL`, and `SIGNING_DIR` if `~/signing` exists), makes the two stores above if they are missing, and starts the CLI. `health` should answer `200`, which shows that mTLS worked.
 
-To have the CLI open by itself whenever you log in to the Employee, run this once (`cli.sh --remove` undoes it). Only an interactive `vagrant ssh employee` is affected, not `vagrant ssh employee -c '...'`, and `exit` leaves the CLI in the normal shell:
+To have the CLI open by itself whenever you log in to the Employee, run this once on the host (`cli.sh --remove` undoes it). Only an interactive `vagrant ssh employee` is affected, not `vagrant ssh employee -c '...'`, and `exit` leaves the CLI in the normal shell:
 
 ```sh
 vagrant ssh employee -c 'bash /mnt/crimebytelab-config/cli.sh --install'
