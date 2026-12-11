@@ -166,6 +166,9 @@ CREATE TRIGGER custody_frozen BEFORE UPDATE OR DELETE ON custody_events
     FOR EACH ROW EXECUTE FUNCTION no_change();
 
 GRANT SELECT, INSERT, UPDATE ON cases, case_assignments TO case_manager;
+-- the Case Manager issues case numbers from this sequence, never from the client
+CREATE SEQUENCE IF NOT EXISTS case_number_seq;
+GRANT USAGE ON SEQUENCE case_number_seq TO case_manager;
 -- append-only: original hashes and history can't be changed by the application
 GRANT SELECT, INSERT ON evidence_items, integrity_checks, signed_actions, custody_events,
     revoked_certs, audit_log TO case_manager;

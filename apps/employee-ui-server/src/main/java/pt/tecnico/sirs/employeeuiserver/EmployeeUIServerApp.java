@@ -37,6 +37,7 @@ public class EmployeeUIServerApp {
         "/cases",
         "/cases/assign",
         "/cases/remove-access",
+        "/cases/audit",
         "/cases/revoke-certificate"
     );
 
@@ -99,6 +100,9 @@ public class EmployeeUIServerApp {
             config.routes.post("/auth/logout", app::logout);
 
             // session needed, managers only: the commands on accounts and certificates, kept by the Auth server
+            config.routes.post("/auth/list-accounts", ctx ->
+                app.toAuth(ctx, "/accounts/list")
+            );
             config.routes.post("/auth/disable-account", ctx ->
                 app.toAuth(ctx, "/accounts/disable")
             );

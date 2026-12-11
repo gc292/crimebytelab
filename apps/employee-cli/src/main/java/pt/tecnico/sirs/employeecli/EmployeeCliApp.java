@@ -31,6 +31,8 @@ public class EmployeeCliApp {
         "create-case",
         "assign-case",
         "remove-case-access",
+        "list-accounts",
+        "audit-log",
         "disable-account",
         "enable-account",
         "revoke-certificate"
@@ -92,23 +94,34 @@ public class EmployeeCliApp {
             }
             case "help" -> System.out.println(
                 """
-                login            start a session
-                logout           end the session
-                list-cases       list your active cases (managers: all of them)
-                read-case        show a case
-                upload-evidence  add a file to a case
-                download-evidence  get a file of a case, after an integrity check
-                check-evidence   run the integrity check of a file of a case
-                create-case      open a new case (manager)
-                assign-case      give a user access to a case (manager)
-                remove-case-access  remove a user's access to a case (manager)
-                disable-account  stop a user from logging in, and end their sessions (manager)
-                enable-account   let a disabled user log in again (manager)
-                revoke-certificate  stop a signing certificate from being accepted (manager)
-                no-cert-test     show that the server refuses a client without certificate
-                health           check the connection to the server
-                help             show this list
-                exit             leave the program"""
+                Session
+                  login                start a session
+                  logout               end the session
+                  exit                 leave the program
+
+                Cases
+                  list-cases           list your active cases (managers: all of them)
+                  read-case            show a case
+
+                Evidence
+                  upload-evidence      add a file to a case
+                  download-evidence    get a file of a case, after an integrity check
+                  check-evidence       run the integrity check of a file of a case
+
+                Managers only
+                  create-case          open a new case
+                  assign-case          give a user access to a case
+                  remove-case-access   remove a user's access to a case
+                  list-accounts        show every account, whether it is disabled, and its certificate serials
+                  audit-log            show the latest entries of the audit log, and whether its chain is intact
+                  disable-account      stop a user from logging in, and end their sessions
+                  enable-account       let a disabled user log in again
+                  revoke-certificate   stop a signing certificate from being accepted
+
+                Diagnostics
+                  health               check the connection to the server
+                  no-cert-test         show that the server refuses a client without certificate
+                  help                 show this list"""
             );
             case "health" -> print(client().get("/health"));
             case "no-cert-test" -> client().tryWithoutCertificate();
@@ -125,6 +138,8 @@ public class EmployeeCliApp {
             case "create-case" -> createCase();
             case "assign-case" -> assignCase();
             case "remove-case-access" -> removeCaseAccess();
+            case "list-accounts" -> listAccounts();
+            case "audit-log" -> auditLog();
             case "disable-account" -> changeAccount(
                 "account_disable",
                 "/auth/disable-account"
@@ -379,9 +394,8 @@ public class EmployeeCliApp {
     private void createCase()
         throws IOException, GeneralSecurityException, InterruptedException
     {
+        // the Case Manager issues the case number and answers with it
         var fields = Map.of(
-            "number",
-            ask("Case number"),
             "title",
             ask("Title"),
             "requester",
@@ -426,6 +440,75 @@ public class EmployeeCliApp {
     }
 
     /** Disables or enables an account: the manager signs which one, and the Auth server checks it again. */
+    /** The accounts, and for each the serials of the certificates it logged in with: what revoke-certificate needs. */
+    private void listAccounts()
+        throws IOException, GeneralSecurityException, InterruptedException
+    {
+        var response = client().postJson("/auth/list-accounts", "{}");
+        if (response.statusCode() != 200) {
+            print(response);
+            return;
+        }
+        System.out.println("200");
+        for (var account : JSON.readTree(response.body()).path("accounts")) {
+            System.out.printf(
+                "%-10s %-9s %-9s %s%n",
+                account.path("username").asText(),
+                account.path("role").asText(),
+                account.path("disabled").asBoolean() ? "DISABLED" : "active",
+                account.path("userId").asText()
+            );
+            var certificates = account.path("certificates");
+            if (certificates.isEmpty()) {
+                System.out.println("    no certificate seen yet: the user has not logged in");
+            }
+            for (var certificate : certificates) {
+                System.out.println(
+                    "    certificate " +
+                        certificate.path("serial").asText() +
+                        (certificate.path("revoked").asBoolean() ? "  REVOKED" : "")
+                );
+            }
+        }
+    }
+
+    /** The latest audit entries, newest first, and whether the log's hash chain is intact. */
+    private void auditLog()
+        throws IOException, GeneralSecurityException, InterruptedException
+    {
+        String count = askOptional("How many entries (empty: 20)");
+        String caseId = askOptional("Case number (empty: all)");
+        var fields = new java.util.LinkedHashMap<String, Object>();
+        if (!count.isBlank()) {
+            fields.put("limit", Integer.parseInt(count.trim()));
+        }
+        if (!caseId.isBlank()) {
+            fields.put("caseId", caseId.trim());
+        }
+        var response = client().postJson("/cases/audit", JSON.writeValueAsString(fields));
+        if (response.statusCode() != 200) {
+            print(response);
+            return;
+        }
+        var result = JSON.readTree(response.body());
+        System.out.println(
+            "200  hash chain of the audit log: " +
+                (result.path("chainIntact").asBoolean() ? "intact" : "BROKEN")
+        );
+        for (var entry : result.path("entries")) {
+            System.out.printf(
+                "#%-4s %s  %-18s user %s  %s  from %s  %s%n",
+                entry.path("id").asText(),
+                entry.path("time").asText().replace('T', ' '),
+                entry.path("op").asText(),
+                entry.path("userId").asText(),
+                entry.path("case").asText().isEmpty() ? "-" : entry.path("case").asText(),
+                entry.path("sourceIp").asText(),
+                entry.path("detail").asText()
+            );
+        }
+    }
+
     private void changeAccount(String action, String route)
         throws IOException, GeneralSecurityException, InterruptedException
     {
@@ -445,7 +528,7 @@ public class EmployeeCliApp {
     private void revokeCertificate()
         throws IOException, GeneralSecurityException, InterruptedException
     {
-        String serial = ask("Serial of the certificate (hex)")
+        String serial = ask("Serial of the certificate (hex, see list-accounts)")
             .toLowerCase(java.util.Locale.ROOT)
             .replaceFirst("^0+(?=.)", "");
         String reason = ask("Reason");
@@ -526,6 +609,13 @@ public class EmployeeCliApp {
             throw new IOException(label + " is required");
         }
         return line.trim();
+    }
+
+    /** Like {@link #ask}, but an empty answer is allowed. */
+    private String askOptional(String label) throws IOException {
+        System.out.print(label + ": ");
+        String line = in.readLine();
+        return line == null ? "" : line.trim();
     }
 
     private static String json(Map<String, String> fields) throws IOException {

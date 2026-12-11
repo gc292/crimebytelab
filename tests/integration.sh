@@ -13,7 +13,6 @@ BOB=22222222-2222-4222-8222-222222222222
 CHARLIE=33333333-3333-4333-8333-333333333333
 pass=0
 fail=0
-run_id=$$
 
 # Prefer an explicit PostgreSQL directory, then PATH, then installed versions.
 pgbin=${PGBIN:-}
@@ -97,7 +96,6 @@ else
 fi; }
 
 head -c 1500000 /dev/urandom >"$work/evidence.bin"
-CASE=IT-$run_id
 
 echo "== login"
 check "bob logs in as a manager" "$(cli bob)" '"role":"manager"'
@@ -114,8 +112,12 @@ check "a wrong password is refused" "$( (printf 'login\nbob\nwrong\nexit\n') | (
 ))" '401'
 
 echo "== upload (signed) and download (signed)"
-out=$(cli bob create-case "$CASE" "Integration test" "tests" upload-evidence "$CASE" "$work/evidence.bin")
-check "bob creates a case" "$out" '"caseId":"'$CASE'"'
+out=$(cli bob create-case "Integration test" "tests")
+CASE=$(grep -o '"caseId":"[^"]*"' <<<"$out" | head -1 | cut -d'"' -f4)
+check "the server issues the case number" "$CASE" "CBL-$(date +%Y)-"
+out2=$(cli bob create-case "Integration test 2" "tests")
+equals "two cases never get the same number" "$([[ $CASE != "$(grep -o '"caseId":"[^"]*"' <<<"$out2" | head -1 | cut -d'"' -f4)" ]] && echo different)" different
+out=$(cli bob upload-evidence "$CASE" "$work/evidence.bin")
 check "bob uploads evidence" "$out" '"sizeBytes":1500000'
 EV=$(psql_ "select e.id from evidence_items e join cases c on c.id=e.case_id where c.number='$CASE'")
 [[ -n $EV ]] || {
@@ -147,8 +149,12 @@ else
 fi
 equals "a refused download leaves no signed action" "$(psql_ "select count(*) from signed_actions where evidence_id='$EV' and signer_user_id='$CHARLIE'")" 0
 check "bob assigns charlie" "$(cli bob assign-case "$CASE" $CHARLIE)" '200'
+out=$(cli bob read-case "$CASE")
+check "a manager sees who is assigned to the case" "$out" '"userId":"'$CHARLIE'","active":true'
+refute "an examiner does not get the list of people" "$(cli charlie read-case "$CASE")" '"assignments"'
 check "charlie downloads after the assignment" "$(cli charlie download-evidence "$CASE" "$EV" "$work/charlie.bin")" 'saved 1500000 bytes'
 check "bob ends charlie's access" "$(cli bob remove-case-access "$CASE" $CHARLIE)" '200'
+check "the list shows that the access was ended" "$(cli bob read-case "$CASE")" '"userId":"'$CHARLIE'","active":false'
 check "charlie is refused again" "$(cli charlie download-evidence "$CASE" "$EV" "$work/again.bin")" '403'
 check "the CLI does not offer a manager command to an examiner" "$(cli charlie assign-case "$CASE" $CHARLIE)" 'only a manager'
 
@@ -262,6 +268,24 @@ post 403 "bob's certificate is revoked" "$T_BOB" /cases/download "$(download_bod
 psql_ "delete from revoked_certs where serial='$serial'" >/dev/null
 post 200 "after it is removed from the list" "$T_BOB" /cases/download "$(download_body "$(statement "$EV" $BOB "$(now)")" $BOB)"
 post 200 "check-evidence needs no signature" "$T_BOB" /cases/check "{\"caseId\":\"$CASE\",\"evidenceId\":\"$EV\"}"
+
+echo "== accounts and the TLS check"
+out=$(cli bob list-accounts)
+check "a manager lists the accounts" "$out" 'charlie    examiner'
+check "the list says whether an account is disabled" "$out" 'examiner  active'
+refute "the list shows no password hashes" "$out" 'bcrypt'
+charlie_serial=$(openssl x509 -in "$root/pki/employees/$CHARLIE/cert.pem" -noout -serial | cut -d= -f2 | tr A-F a-f | sed 's/^0*//')
+check "the list shows the serial a manager revokes by" "$out" "certificate $charlie_serial"
+check "an examiner cannot list accounts" "$(cli charlie list-accounts)" 'manager'
+check "no-cert-test: served with a certificate, refused without" "$(cli bob no-cert-test)" 'RESULT: ok'
+
+echo "== reading the audit log"
+out=$(cli bob audit-log 200 "")
+check "a manager reads the audit log" "$out" 'upload_evidence'
+check "the audit log says its chain is intact" "$out" 'hash chain of the audit log: intact'
+check "an entry shows where the request came from" "$out" 'from 127.0.0.1'
+check "an examiner cannot read the audit log" "$(cli charlie audit-log)" 'manager'
+check "the log can be limited to one case" "$(cli bob audit-log 5 "$CASE")" "$CASE"
 
 echo "== audit log chain"
 equals "the audit log hash chain is intact" "$(psql_ "select count(*) from (select prev_hash, lag(row_hash) over (order by id) as before from audit_log) t where before is not null and prev_hash <> before")" 0

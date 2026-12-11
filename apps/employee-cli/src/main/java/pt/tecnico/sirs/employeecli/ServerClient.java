@@ -1,7 +1,10 @@
 package pt.tecnico.sirs.employeecli;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.net.CookieManager;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -17,6 +20,7 @@ import java.util.Map;
 import java.util.UUID;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLSocket;
 import javax.net.ssl.TrustManagerFactory;
 
 /**
@@ -32,13 +36,16 @@ final class ServerClient {
     private final HttpClient http;
     private final URI server;
     private final TrustManagerFactory trust;
+    private final KeyManagerFactory keys;
 
     private ServerClient(
         HttpClient http,
         URI server,
-        TrustManagerFactory trust
+        TrustManagerFactory trust,
+        KeyManagerFactory keys
     ) {
         this.trust = trust;
+        this.keys = keys;
         this.http = http;
         this.server = server;
     }
@@ -87,7 +94,8 @@ final class ServerClient {
             URI.create(
                 env.getOrDefault("SERVER_URL", "https://ui.crimebytelab.test")
             ),
-            trust
+            trust,
+            keys
         );
     }
 
@@ -170,25 +178,71 @@ final class ServerClient {
         return send(request.build());
     }
 
-    /** Connects without a client certificate. The server must refuse. */
-    void tryWithoutCertificate()
-        throws IOException, GeneralSecurityException, InterruptedException
-    {
-        var context = SSLContext.getInstance("TLS");
-        context.init(null, trust.getTrustManagers(), null);
+    /**
+     * Connects to the server twice, once with this machine's client certificate and once without, and shows what
+     * each side proved. The server must serve the first and refuse the second.
+     */
+    void tryWithoutCertificate() throws GeneralSecurityException {
+        var with = SSLContext.getInstance("TLS");
+        with.init(keys.getKeyManagers(), trust.getTrustManagers(), null);
+        var without = SSLContext.getInstance("TLS");
+        without.init(null, trust.getTrustManagers(), null);
+
+        boolean served = probe("1. With this machine's certificate", with);
+        boolean refused = !probe("2. Without a certificate", without);
+        System.out.println(
+            served && refused
+                ? "RESULT: ok, the server answers only a client that proves who it is."
+                : "RESULT: PROBLEM, " +
+                    (served ? "" : "the client with a certificate was not served. ") +
+                    (refused ? "" : "the client without a certificate WAS served.")
+        );
+    }
+
+    /** One TLS connection and one request. True if the server answered it. */
+    private boolean probe(String label, SSLContext context) {
+        System.out.println(label);
+        int port = server.getPort() == -1 ? 443 : server.getPort();
         try (
-            var anonymous = HttpClient.newBuilder().sslContext(context).build()
+            var socket = (SSLSocket) context
+                .getSocketFactory()
+                .createSocket(server.getHost(), port)
         ) {
-            var request = HttpRequest.newBuilder(
-                server.resolve("/health")
-            ).timeout(Duration.ofSeconds(10));
-            var response = anonymous.send(
-                request.build(),
-                HttpResponse.BodyHandlers.ofString()
+            socket.setSoTimeout(10_000);
+            var parameters = socket.getSSLParameters();
+            parameters.setEndpointIdentificationAlgorithm("HTTPS"); // the name must match the certificate
+            socket.setSSLParameters(parameters);
+            socket.startHandshake();
+            var session = socket.getSession();
+            var peer = (X509Certificate) session.getPeerCertificates()[0];
+            var local = session.getLocalCertificates();
+            System.out.println("   " + session.getProtocol() + ", " + session.getCipherSuite());
+            System.out.println("   the server proved it is: " + peer.getSubjectX500Principal().getName());
+            System.out.println("     (issued by " + peer.getIssuerX500Principal().getName() + ")");
+            System.out.println(
+                "   we presented: " +
+                    (local == null
+                        ? "no certificate"
+                        : ((X509Certificate) local[0]).getSubjectX500Principal().getName())
             );
-            System.out.println("NOT refused: " + response.statusCode());
+            // A refused client certificate is only reported when the answer is read (TLS 1.3), so ask something.
+            socket.getOutputStream().write(
+                ("GET /health HTTP/1.1\r\nHost: " + server.getHost() + "\r\nConnection: close\r\n\r\n")
+                    .getBytes(StandardCharsets.US_ASCII)
+            );
+            socket.getOutputStream().flush();
+            String line = new BufferedReader(
+                new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII)
+            ).readLine();
+            if (line == null) {
+                System.out.println("   REFUSED: the server closed the connection without answering");
+                return false;
+            }
+            System.out.println("   the server answered: " + line);
+            return true;
         } catch (IOException e) {
-            System.out.println("Refused, as expected: " + e.getMessage());
+            System.out.println("   REFUSED by the server: " + e.getMessage());
+            return false;
         }
     }
 

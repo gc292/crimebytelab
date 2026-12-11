@@ -31,6 +31,7 @@ import pt.tecnico.sirs.common.Tls;
  * POST /refresh {"refreshToken"}, POST /logout {"refreshToken"}
  * For managers, with their access token and a signed statement (statement, signature, certificate):
  * POST /accounts/disable {"userId"}, POST /accounts/enable {"userId"}, POST /certificates/revoke {"serial"}.
+ * And, with the access token of a manager only, to read: POST /accounts/list {}.
  */
 public class AuthServerApp {
 
@@ -71,6 +72,9 @@ public class AuthServerApp {
             );
             config.routes.post("/logout", ctx ->
                 app.fromUiServer(ctx, app::logout)
+            );
+            config.routes.post("/accounts/list", ctx ->
+                app.fromUiServer(ctx, app::listAccounts)
             );
             config.routes.post("/accounts/disable", ctx ->
                 app.fromUiServer(ctx, app::disableAccount)
@@ -181,6 +185,13 @@ public class AuthServerApp {
                 }
             } catch (StatementVerifier.Rejected e) {
                 failure = "signature";
+            }
+        }
+        if (failure == null && serial != null) {
+            try {
+                state.seen(user.get().id(), serial); // so that a manager can find the serial to revoke
+            } catch (IOException e) {
+                System.err.println("Cannot save the state: " + e); // the login itself is not at fault
             }
         }
         // one answer for every failure, so it does not tell which part was wrong
@@ -306,6 +317,55 @@ public class AuthServerApp {
             ctx.status(e.status()).json(Map.of("error", e.getMessage()));
             return null;
         }
+    }
+
+    /** The accounts, with whether each is disabled. Managers only; only reading, so no signature is needed. */
+    private void listAccounts(Context ctx, JsonNode body) {
+        var token = accessTokens.verify(ctx.header("Authorization"));
+        if (token.isEmpty()) {
+            ctx.status(401).json(Map.of("error", "invalid token"));
+            return;
+        }
+        if (!"manager".equals(token.get().getClaim("role").asString())) {
+            log(ctx, "account_list_refused_not_manager", token.get().getSubject());
+            ctx.status(403).json(Map.of("error", "managers only"));
+            return;
+        }
+        log(ctx, "account_list_by_" + token.get().getSubject(), "-");
+        ctx.json(
+            Map.of(
+                "accounts",
+                users
+                    .all()
+                    .stream()
+                    .map(user ->
+                        Map.of(
+                            "userId",
+                            user.id(),
+                            "username",
+                            user.username(),
+                            "role",
+                            user.role(),
+                            "disabled",
+                            users.isDisabled(user.id()),
+                            "certificates",
+                            state
+                                .serialsOf(user.id())
+                                .stream()
+                                .map(serial ->
+                                    Map.of(
+                                        "serial",
+                                        serial,
+                                        "revoked",
+                                        state.isRevoked(serial)
+                                    )
+                                )
+                                .toList()
+                        )
+                    )
+                    .toList()
+            )
+        );
     }
 
     private void disableAccount(Context ctx, JsonNode body) {
