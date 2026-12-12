@@ -111,13 +111,26 @@ check "a wrong password is refused" "$( (printf 'login\nbob\nwrong\nexit\n') | (
         sh "$root/apps/employee-cli/target/appassembler/bin/employee-cli" 2>&1
 ))" '401'
 
+echo "== help shows only what the role can do"
+check "a manager sees the manager commands" "$(cli bob help)" 'revoke-certificate'
+out=$(cli charlie help)
+check "an examiner sees the evidence commands" "$out" 'upload-evidence'
+refute "an examiner does not see the manager commands" "$out" 'Managers only'
+
 echo "== upload (signed) and download (signed)"
 out=$(cli bob create-case "Integration test" "tests")
 CASE=$(grep -o '"caseId":"[^"]*"' <<<"$out" | head -1 | cut -d'"' -f4)
 check "the server issues the case number" "$CASE" "CBL-$(date +%Y)-"
 out2=$(cli bob create-case "Integration test 2" "tests")
 equals "two cases never get the same number" "$([[ $CASE != "$(grep -o '"caseId":"[^"]*"' <<<"$out2" | head -1 | cut -d'"' -f4)" ]] && echo different)" different
-out=$(cli bob upload-evidence "$CASE" "$work/evidence.bin")
+digest=$(openssl dgst -sha256 -r "$work/evidence.bin" | cut -d' ' -f1)
+out=$(cli bob upload-evidence "$CASE" "$work/evidence.bin" "" no)
+check "the CLI shows the digest of the evidence" "$out" "[$digest]"
+check "an unconfirmed digest stops the upload" "$out" 'Digest not confirmed'
+check "a different digest stops the upload" "$(cli bob upload-evidence "$CASE" "$work/evidence.bin" "$(printf '0%.0s' {1..64})")" 'not the one of this file'
+equals "nothing was uploaded without a confirmed digest" \
+    "$(psql_ "select count(*) from evidence_items e join cases c on c.id=e.case_id where c.number='$CASE'")" 0
+out=$(cli bob upload-evidence "$CASE" "$work/evidence.bin" "" yes)
 check "bob uploads evidence" "$out" '"sizeBytes":1500000'
 EV=$(psql_ "select e.id from evidence_items e join cases c on c.id=e.case_id where c.number='$CASE'")
 [[ -n $EV ]] || {

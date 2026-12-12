@@ -92,37 +92,7 @@ public class EmployeeCliApp {
         switch (command) {
             case "" -> {
             }
-            case "help" -> System.out.println(
-                """
-                Session
-                  login                start a session
-                  logout               end the session
-                  exit                 leave the program
-
-                Cases
-                  list-cases           list your active cases (managers: all of them)
-                  read-case            show a case
-
-                Evidence
-                  upload-evidence      add a file to a case
-                  download-evidence    get a file of a case, after an integrity check
-                  check-evidence       run the integrity check of a file of a case
-
-                Managers only
-                  create-case          open a new case
-                  assign-case          give a user access to a case
-                  remove-case-access   remove a user's access to a case
-                  list-accounts        show every account, whether it is disabled, and its certificate serials
-                  audit-log            show the latest entries of the audit log, and whether its chain is intact
-                  disable-account      stop a user from logging in, and end their sessions
-                  enable-account       let a disabled user log in again
-                  revoke-certificate   stop a signing certificate from being accepted
-
-                Diagnostics
-                  health               check the connection to the server
-                  no-cert-test         show that the server refuses a client without certificate
-                  help                 show this list"""
-            );
+            case "help" -> help();
             case "health" -> print(client().get("/health"));
             case "no-cert-test" -> client().tryWithoutCertificate();
             case "login" -> login();
@@ -151,6 +121,49 @@ public class EmployeeCliApp {
             case "revoke-certificate" -> revokeCertificate();
             default -> System.out.println("Unknown command. Type 'help'.");
         }
+    }
+
+    /** The commands this user can perform: the manager ones are listed only to a logged-in manager. */
+    private void help() {
+        System.out.println(
+            """
+            Session
+              login                start a session
+              logout               end the session
+              exit                 leave the program
+
+            Cases
+              list-cases           list your active cases (managers: all of them)
+              read-case            show a case
+
+            Evidence
+              upload-evidence      add a file to a case
+              download-evidence    get a file of a case, after an integrity check
+              check-evidence       run the integrity check of a file of a case
+            """
+        );
+        if ("manager".equals(role)) {
+            System.out.println(
+                """
+                Managers only
+                  create-case          open a new case
+                  assign-case          give a user access to a case
+                  remove-case-access   remove a user's access to a case
+                  list-accounts        show every account, whether it is disabled, and its certificate serials
+                  audit-log            show the latest entries of the audit log, and whether its chain is intact
+                  disable-account      stop a user from logging in, and end their sessions
+                  enable-account       let a disabled user log in again
+                  revoke-certificate   stop a signing certificate from being accepted
+                """
+            );
+        }
+        System.out.println(
+            """
+            Diagnostics
+              health               check the connection to the server
+              no-cert-test         show that the server refuses a client without certificate
+              help                 show this list"""
+        );
     }
 
     /**
@@ -253,7 +266,7 @@ public class EmployeeCliApp {
         if (!Files.isRegularFile(file)) {
             throw new IOException("Not a file: " + file);
         }
-        String sha256 = sha256(file);
+        String sha256 = confirmDigest(sha256(file));
         // the examiner signs what they hand in: the file's name, size and hash
         var fields = new java.util.LinkedHashMap<String, String>(
             Map.of("caseId", caseId, "sha256", sha256)
@@ -274,6 +287,29 @@ public class EmployeeCliApp {
             )
         );
         print(client().postFile("/cases/evidence", fields, file));
+    }
+
+    /**
+     * Asks for the digest of the evidence, filled in with the one computed from the file. The examiner can keep it
+     * or enter the one they were given, which must be the same, and then has to confirm it with "yes": it is part
+     * of what they sign. Anything else stops the upload before anything is signed or sent.
+     */
+    private String confirmDigest(String computed) throws IOException {
+        String entered = askOptional(
+            "SHA-256 of the evidence (Enter to keep, or type the expected one) [" +
+                computed +
+                "]"
+        );
+        if (!entered.isEmpty() && !entered.equalsIgnoreCase(computed)) {
+            throw new IOException(
+                "The digest entered is not the one of this file: nothing was uploaded"
+            );
+        }
+        System.out.println("You are about to sign and upload SHA-256 " + computed);
+        if (!ask("Is this digest correct? (yes/no)").equalsIgnoreCase("yes")) {
+            throw new IOException("Digest not confirmed: nothing was uploaded");
+        }
+        return computed;
     }
 
     /**
