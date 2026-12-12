@@ -94,7 +94,7 @@ Edit `/etc/wireguard/wg0.conf` on each VM and add `Address = 10.10.90.1/24` unde
 
 `make pki` also issues, from the Employee CA, a signing certificate for the two test users (bob the manager and charlie the examiner), in `pki/employees/<user id>/`. The certificate's name is the user id of the Auth server's account, which is what the Case Manager compares with the token. `infra/ca/issue-employee-cert.sh <user id>` issues one for another user. The Case Manager and the Auth server get the Employee CA's public certificate (`employee-ca.pem`) with `make distribute-certs`; no server trusts that CA for TLS. The certificate is also used to log in: the Auth server checks a signature with it. `make pki` prints each certificate's serial number, which a manager gives to the CLI's `revoke-certificate` command. The Auth server keeps which accounts are disabled and which certificates are revoked in `/var/lib/crimebytelab/auth-state.json` (`AUTH_STATE_FILE`), created by `make servers`, so that a restart does not undo them.
 
-## Databases (draft)
+## Databases
 
 ```sh
 make pki         # on the host: CAs and every machine's certificate and key, in pki/
@@ -102,21 +102,21 @@ make deps        # packages
 make databases   # roles, tables, triggers, grants and TLS on the database machine (the Case Manager's)
 ```
 
-The current database playbook has not been validated on the VMs. For each database machine it:
+The database playbook has been applied to fresh VMs and again on top of an existing database. For each database machine it:
 
 - creates the database, owned by `postgres`, and one application role (`case_manager`) that can only connect and use the grants in [sql/](sql);
 - generates the role's password once on the host, in `pki/secrets/` (ignored by Git), and sets it over standard input;
 - installs the machine's key and certificate from `pki/vms/<machine>/` and turns on TLS 1.3;
-- listens only on the machine's own address and accepts, in `pg_hba.conf`, only that role, from the Case Manager address in [topology.yml](topology.yml), over TLS with a password;
-- applies the schema and the test data. Both are safe to repeat.
+- listens only on the machine's own address and accepts, in `pg_hba.conf`, only that role, for that database only, from the Case Manager address in [topology.yml](topology.yml), over TLS with a password;
+- applies the schema and the test data. Both are safe to repeat. The schema file also holds one-off upgrade statements for databases made earlier (for example dropping the old `audit_log.origin` column), written to be repeatable. The test data ([sql/case-manager-database/seed.sql](sql/case-manager-database/seed.sql)) creates the demonstration cases `CBL-TEST-001` and `CBL-TEST-002`, with placeholder keys, in every database it is applied to; a real deployment should not load it.
 
 The certificate tools are in [ca/](ca). The Employee CA signs the certificates of the employees; the Infra CA signs those of the machines.
 
-## Java service preparation (under review)
+## Java service preparation
 
-`make servers` runs [servers.yml](servers.yml). It creates the service account and data directories, sets file permissions and writes `/etc/crimebytelab/service.env`. It does not deploy or start the Auth, Case Manager or Vault JARs: their `config/<machine>/deploy.sh` does. The UI has a separate [HTTPS setup script](config/employee-ui-server/https.sh) and systemd unit.
+`make servers` runs [servers.yml](servers.yml). It needs `make distribute-certs` and `make databases` first: it stops unless the certificates were distributed and the database password exists, and it ends by checking that the database answers over TLS. It creates the service account and data directories, sets file permissions and writes `/etc/crimebytelab/service.env`. It does not deploy or start the Auth, Case Manager or Vault JARs: upload each to `/home/vagrant/<machine>.jar` (Setup step 6 in the [README](../README.md)), then run its `config/<machine>/deploy.sh`. The UI has a separate [HTTPS setup script](config/employee-ui-server/https.sh) and systemd unit.
 
-The database name and application role are defined in [database-config.yml](database-config.yml); VM addresses stay in [topology.yml](topology.yml). Both database and service configuration through Ansible are pending review against the agreed package-only scope; certificate distribution is an accepted exception.
+The database name and application role are defined in [database-config.yml](database-config.yml); VM addresses stay in [topology.yml](topology.yml). The playbooks work and every deployment uses them, but configuring the database and the services through Ansible is still to be reviewed against the agreed package-only scope; certificate distribution is an accepted exception.
 
 ## HTTPS ports on VMs
 

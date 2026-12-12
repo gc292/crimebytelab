@@ -60,7 +60,9 @@ See the [network considerations](docs/NETWORK_CONSIDERATIONS.md) and [deployment
 
 The Java CLI was tested from the Employee VM through WireGuard and the Java UI, Auth and Case Manager services, with PostgreSQL/TLS and the Java Key Vault on their own VMs. Login, case creation, signed upload/download and integrity checks succeeded. An examiner was refused before assignment and could download the same evidence after assignment. Application-interface firewalls are configured; management-network restrictions remain pending. See the [communication matrix and validation limits](docs/NETWORK_CONSIDERATIONS.md#communication-matrix), including the bounded JWT issued-at clock tolerance and the remaining management-network restrictions.
 
-VM validation is not yet a complete application acceptance test: account disabling, certificate revocation, refresh-token reuse and recovery after service failures still need dedicated end-to-end scenarios. The manually prepared deployment also needs reproduction on clean machines.
+Account disabling and certificate revocation were also tested end to end on the VMs: a disabled account or a revoked certificate ends the user's open sessions at once, a new login is refused, the refusal survives a restart of the Auth server, and a reissued certificate works. `list-accounts`, `audit-log` and the assignees shown by `read-case` were checked there as well.
+
+VM validation is not yet a complete application acceptance test: refresh-token reuse and recovery after service failures still need dedicated end-to-end scenarios. The deployment was rebuilt from scratch on clean VMs twice by running these steps from a script; following this README by hand on clean machines is still to be done.
 
 ## Setup
 
@@ -225,7 +227,7 @@ If the server does not answer, read its log with `vagrant ssh employee-ui-server
 
 ## Employee CLI
 
-The commands are `login`, `logout`, `list-cases`, `read-case` and `upload-evidence`, plus `create-case`, `assign-case` and `remove-case-access` for managers (checked by the CLI, the UI server and the Case Manager), and `help`, `health` and `exit`. The Auth server checks the password and issues the tokens; the Case Manager implements the case commands. The Employee needs Java 21, which `make deps` (Setup, step 2) already installed.
+The commands are `login`, `logout`, `list-cases`, `read-case`, `upload-evidence`, `download-evidence` and `check-evidence`, plus these for managers: `create-case` (the Case Manager issues the case number), `assign-case`, `remove-case-access`, `list-accounts` (with the serials of each user's certificates, which `revoke-certificate` asks for), `audit-log` (the latest audit entries, and whether the log's hash chain is intact), `disable-account`, `enable-account` and `revoke-certificate`. The manager commands are checked by the CLI and again by the UI server and the Case Manager or Auth server. A manager's `read-case` also shows who has, or had, access to the case. The remaining commands are `health`, `no-cert-test` (shows that the server refuses a client without a certificate), `help` (lists the commands by purpose) and `exit`. The Auth server checks the password and issues the tokens; the Case Manager implements the case commands. The Employee needs Java 21, which `make deps` (Setup, step 2) already installed.
 
 Build on the host and copy the program to the Employee. The `appassembler` plug-in writes the `employee-cli` script (and `employee-cli.bat` for Windows):
 
