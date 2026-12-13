@@ -81,7 +81,6 @@ public final class StatementVerifier {
             "action",
             "server",
             "server_nonce",
-            "client_nonce",
             "signer",
             "time"
         )

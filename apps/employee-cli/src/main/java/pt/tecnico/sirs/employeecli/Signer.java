@@ -147,16 +147,14 @@ final class Signer {
         return sign(action, middle, true);
     }
 
-    /** The signed login: the server's name and nonce and the client's own nonce, which the server gave and used up. */
+    /** The signed login: the server's name and the nonce the server gave, which it uses up. */
     Map<String, String> signLogin(
         String server,
-        String serverNonce,
-        String clientNonce
+        String serverNonce
     ) throws GeneralSecurityException {
         var middle = new LinkedHashMap<String, String>();
         middle.put("server", server);
         middle.put("server_nonce", serverNonce);
-        middle.put("client_nonce", clientNonce);
         return sign("login", middle, false);
     }
 

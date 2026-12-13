@@ -81,7 +81,7 @@ _(Detailed diagram with technology choices.)_
 _(Diagram should be included both in `.png` format, with adequate width, and also `.drawio` source XML format.)_
 
 | Layer | Choice (version used) | Why |
-| ----- | --------------------- | --- |
+| ------------ | -------------------------------------------------------------- | -------------------------- |
 | Machines | [Vagrant](https://www.vagrantup.com/) 2.4.9 with [VirtualBox](https://www.virtualbox.org/) 7.2 (or [KVM/libvirt](https://libvirt.org/)); [Ubuntu Server](https://ubuntu.com/server) 24.04.5 LTS, kernel 6.8, from the [bento](https://github.com/chef/bento) box | Seven repeatable machines defined in one file (`infra/topology.yml`) |
 | Provisioning | [Ansible](https://www.ansible.com/) core 2.21 (packages, certificates, database, service settings), Make, one shell script per machine for routes, firewall and services | Repeatable setup; firewall changes stay a reviewed, deliberate step |
 | Application services | [OpenJDK](https://openjdk.org/) 21, built with [Maven](https://maven.apache.org/) 3.9; [Javalin](https://javalin.io/) 7.3.0 (HTTP and TLS), [Jackson](https://github.com/FasterXML/jackson) 2.23.0, [java-jwt](https://github.com/auth0/java-jwt) 4.5.0 (RS256 tokens), [bcrypt](https://github.com/patrickfav/bcrypt) 0.10.2 (cost 12); systemd 255 units | One language for the five programs; the JDK already provides TLS 1.3, AES-GCM, AES key wrap, HMAC and SHA-256 |
@@ -90,7 +90,7 @@ _(Diagram should be included both in `.png` format, with adequate width, and als
 | Secure channels | [WireGuard](https://www.wireguard.com/) (wireguard-tools 1.0.20210914) for employee access; TLS 1.3 with mutual authentication between all programs, X.509 certificates from two CAs made with [OpenSSL](https://www.openssl.org/) (1.1.1 or newer) and `keytool` (PKCS#12 stores) | Two independent layers (device, then program); separate trust anchors for machines and for people |
 | Firewalls | [iptables](https://www.netfilter.org/) 1.8.10 (nf_tables), saved with `netfilter-persistent`; IP forwarding enabled only on the internal firewall | Default-deny on every machine, with the same rule at both ends of each allowed flow |
 | Cryptography | RSA-3072 (CA, machine, employee and token keys) and SHA256withRSA signatures; AES-256-GCM (evidence files); AES-256 key wrap (case keys); HMAC-SHA256 (evidence records); SHA-256 (hashes, audit chain) | Standard primitives from the course; no home-made algorithms |
-| Tests | [JUnit](https://junit.org/) 5.12.2 with Maven Surefire 3.5.4; a shell end-to-end test against a local PostgreSQL | 27 unit tests and 65 end-to-end checks |
+| Tests | [JUnit](https://junit.org/) 5.12.2 with Maven Surefire 3.5.4; a shell end-to-end test against a local PostgreSQL | 27 unit tests |
 
 ---
 
@@ -100,10 +100,10 @@ _(Diagram should be included both in `.png` format, with adequate width, and als
 
 The prototype is seven Ubuntu Server 24.04 virtual machines, created by Vagrant from `infra/topology.yml`, which is the single source of machines, networks and addresses. Four isolated /24 networks join them. Only the internal firewall is on more than one internal network, so every path between the UI, the Auth server and the Case Manager passes through it.
 
-![Application network topology](resources/network/topology.png)
+![Application network topology](resources/network/topology.png){width=45%}
 
 | Machine | Role | Networks and addresses | Size |
-| ------- | ---- | ---------------------- | ---- |
+| -------------------------- | ---------------------------------- | ---------------------------- | ------------ |
 | `employee` | The employee's workstation: the command-line client, the employee's TLS certificate and signing key | external 10.10.10.10; tunnel 10.10.90.2 | 2 CPU, 2 GiB |
 | `employee-ui-server` | The only entry point: WireGuard endpoint and Java UI server | external 10.10.10.11; ui 10.10.20.11; tunnel 10.10.90.1 | 1 GiB |
 | `internal-firewall` | Routes between the ui, auth and cases networks; forwards only the UI server's TCP/443 to Auth and the Case Manager | ui 10.10.20.254; auth 10.10.40.254; cases 10.10.50.254 | 512 MiB |
@@ -118,99 +118,84 @@ The hypervisor also gives every machine a management interface (`eth0`), used by
 
 ### 2.2. Application and Database Services (D2)
 
-...
+The application is five Java programs on a shared library, plus one PostgreSQL database. Each server is a systemd service run by an unprivileged user, listens on a single TCP/443 port with TLS 1.3 and mutual authentication. The Auth server, the Case Manager and the Key Vault each accept only the one caller they expect (the UI server, the UI server, and the Case Manager).
 
-_(Describe the application and database services.)_
+| Program | What it does | State it keeps |
+| -------------------- | -------------------------------------------------------- | ------------------------ |
+| Employee CLI (`employee`) | The employee's interface. Hashes files and signs the actions that change something with the employee's own key, which never leaves the machine. | none; holds the key and the session cookie |
+| UI server (`employee-ui-server`) | The only entry point, reached through the VPN. Forwards login requests to Auth and case requests to the Case Manager. The client holds only an opaque cookie; the server holds the tokens. Limits logins to 10 a minute per address and ends a user's sessions at once when their account is disabled or their certificate revoked. | sessions, in memory (15 minutes idle, 8 hours at most) |
+| Auth server (`auth-server`) | Checks the password (bcrypt) and a signature over a one-time challenge, then issues a 10-minute access token (RS256) and a single-use refresh token. A manager disables accounts and revokes certificates here, with a signed command. | in memory, plus a small file with the disabled accounts, revoked certificates and certificate serials; no database |
+| Case Manager (`case-manager-server`) | Cases, assignments, evidence upload, download and integrity check, the audit log. Checks the token and the signed statement of each request, and the user's assignment in the database every time. Encrypts the evidence (section 2.4). | the case database, and the encrypted evidence files |
+| Key Vault (`key-vault`) | Mock key-management service: wraps and unwraps case keys with the key-encryption key (section 2.4). | the key-encryption key, a file |
 
-_(Size: 1/2 page.)_
+**Database.** One PostgreSQL 16 database (`cases`) with 8 tables: cases (with each case's wrapped key), assignments, evidence items, integrity checks, signed actions, custody events, revoked certificates and the audit log. The Case Manager connects over TLS 1.3 with a SCRAM password, only from its own address, as a role with just the rights it needs. The evidence, integrity, signed-action, custody and audit tables are append-only (no update or delete right, and a trigger refuses both), and each audit row carries the hash of the previous one. User accounts are not here: they belong to the Auth server.
 
 ### 2.3. Firewalls and Secure Channels (D3)
 
-...
+**Permitted communications.** Every machine has its own default-deny firewall (iptables, saved with `netfilter-persistent`), and the internal firewall forwards only what the table lists (its `FORWARD` policy is drop). Replies travel back only as established traffic. Nothing else is allowed: the employee cannot reach Auth, the Case Manager, the database or the Key Vault directly, the UI machine forwards nothing, and IPv6 is blocked on the application interfaces.
 
-_(Describe permitted communications and secure channels._)
+| Flow | From to | Protocol | Protection | Enforced by |
+| --------- | ------------------------ | ---------- | ------------------------------------- | -------------------- |
+| VPN | employee 10.10.10.10 to UI 10.10.10.11 | UDP 51820 | WireGuard keys | UI firewall |
+| Application | tunnel 10.10.90.2 to UI 10.10.90.1 | TCP 443 | TLS 1.3, mutual; then login | UI firewall |
+| Auth | UI to Auth 10.10.40.11 | TCP 443 | TLS 1.3, mutual; Auth accepts only the UI's certificate | UI, internal firewall, Auth |
+| Cases | UI to Case Manager 10.10.50.12 | TCP 443 | as above; the Case Manager also checks the token and the signed statement | UI, internal firewall, Case Manager |
+| Database | Case Manager to 10.10.50.22 | TCP 5432 | TLS 1.3 with the server certificate verified, and a SCRAM password; `pg_hba` allows only that role and address | Case Manager, database |
+| Keys | Case Manager to Key Vault 10.10.50.32 | TCP 443 | TLS 1.3, mutual; the Key Vault accepts only the Case Manager's certificate | Case Manager, Key Vault |
 
-_(Describe also the cryptographic keys detailing how they are generated, distributed, stored, and validated.)_
+**Secure channels.** The VPN authenticates the *device*: the two WireGuard peers know each other's public key, accept packets only from the other's tunnel address, and a port scan of the UI machine gets no answer, since WireGuard ignores unknown keys. Inside the tunnel, mutual TLS authenticates the *program*, and the login and signed actions authenticate the *person*. The management interface of each machine (used by Vagrant and Ansible) and the internal firewall's own input and output rules are not yet restricted.
 
-_(Size: 1/2 page.)_
+**Cryptographic keys.**
+
+| Key | Generated | Distributed | Stored | Validated |
+| -------------- | ---------------------- | ---------------------- | -------------------- | ---------------------- |
+| WireGuard pairs (employee, UI) | `wg genkey` on each machine | only public keys, written into the peer's configuration by a script on the host (manual enrolment) | `/etc/wireguard/private.key`, mode 600 | each peer has the other's public key and allows only its tunnel address |
+| Infra CA | RSA-3072, `make pki`, on the host | only its certificate, as the trust anchor in every machine's truststore | the host's `pki/` folder (ignored by Git); never on a VM | by every program, on every connection |
+| Machine TLS keys | RSA-3072 per machine, on the host (the employee machine makes its own key and a signing request) | Ansible gives each machine only its own key, certificate and Java stores | `/etc/crimebytelab/tls`, readable by the service user; the store password is random and kept in a file | chain to the Infra CA, validity (365 days), names, and the one caller certificate expected |
+| Employee CA and signing keys | RSA-3072, on the host; one certificate per employee, for signatures only | `signing.p12` to the employee's machine (prototype) | the employee's machine | Auth and the Case Manager: chain to the Employee CA, validity, signing use, not a CA, subject is the user's id, not revoked |
+| Token key pair | RSA-3072, on the host | private key to Auth only; public key to the Case Manager | Auth, mode 640 | signature, issuer, audience and expiry |
+
+The key-encryption key and the record HMAC key are described in section 2.4. The database password is generated once on the host, set in PostgreSQL as a SCRAM hash and written to the Case Manager's settings file with restricted permissions. Session cookies and refresh tokens are random 256-bit values and only their SHA-256 is stored.
 
 ### 2.4. Custom Cryptographic Protocol (D4)
 
-**Problem.** Evidence must stay confidential even if an attacker gets the evidence disk, a database dump or a backup, and one case's key must not open another case. A key kept next to the data it protects is no protection, and one global key makes a single leak total. We use **envelope encryption**: each case has its own data-encryption key (DEK) that encrypts that case's files. The DEK is stored only in wrapped (encrypted) form, and the key that wraps it, the key-encryption key (KEK), lives on a separate machine that does nothing else: the Key Vault, a mock of a service such as HashiCorp Vault. The envelope pattern is standard. What we designed is how the keys and ciphertext are bound to the case, the item, the file's hash and the employee's signed request, so that a mix-up or a change is detected.
+**Problem.** Evidence must stay confidential even if an attacker gets the evidence disk, a database dump or a backup, and one case's key must not open another case. We use **envelope encryption**: each case has its own data-encryption key (DEK) that encrypts that case's files. The DEK is stored only wrapped (encrypted), and the key that wraps it, the key-encryption key (KEK), lives on a separate machine, the Key Vault, a mock of a service such as HashiCorp Vault. The pattern is standard; what we designed is how keys and ciphertext are bound to the case, the item, the file's hash and the employee's signed request, so that a mix-up or a change is detected.
 
-**Participants and trust.**
+**Participants and trust.** The *employee's CLI* hashes the file and signs the request with the employee's key. The *UI server* relays over mutual TLS and holds no key. The *Case Manager* authorises, creates the DEK, encrypts and decrypts; it is the only component that handles plaintext evidence and DEKs. The *Key Vault* holds the KEK, wraps and unwraps, and answers only the Case Manager. The *database and the evidence disk* hold ciphertext, wrapped keys and metadata; we assume they can be copied, and any tampering must be detected.
 
-- *Employee (CLI)*: hashes the file and signs the request with the employee's own key. Trusted for its own actions only.
-- *UI server*: relays requests over mutual TLS. It holds no key, but it does see the evidence in clear while relaying it between two TLS links. A semi-trusted relay; closing that gap needs the end-to-end transfer protocol we drafted and did not build.
-- *Case Manager*: authorises the request, creates the DEK, encrypts and decrypts. The only component that handles plaintext evidence and DEKs, so it is trusted with them.
-- *Key Vault (mock)*: holds the KEK, wraps and unwraps DEKs, answers only the Case Manager's certificate. Trusted to guard the KEK.
-- *Database and evidence disk*: hold ciphertext, wrapped DEKs and metadata. Not trusted for confidentiality: we assume they can be copied. Tampering with them must be detected.
+**Keys.** The employee, TLS and token keys are in section 2.3.
 
-**Initial keys.**
-
-| Key | Kind | Created | Held by |
-| --- | ---- | ------- | ------- |
-| KEK | AES-256, 32 random bytes | once, on the host (`openssl rand`), copied only to the Key Vault machine | Key Vault, file readable by its service user only |
-| Case key (DEK) | AES-256, 32 random bytes from `SecureRandom` | by the Case Manager when a case is created | Case Manager memory, briefly; on disk only wrapped (40 bytes) in `cases.wrapped_key` |
-| File IV | 12 random bytes | for each file | stored in front of the ciphertext |
-| Record HMAC key | 32 random bytes | once, on the host | Case Manager only, outside the database |
-| Employee signing key | RSA-3072, certificate from the Employee CA | on the host (prototype) | the employee's workstation |
-| Machine TLS keys | RSA-3072, certificates from the Infra CA | on the host | each machine, for the mutual TLS between programs |
+| Key | Created | Held |
+| -------------- | ---------------------------------------- | ---------------------------------------------- |
+| KEK | AES-256, 32 random bytes, on the host | the Key Vault machine only |
+| DEK (case key) | AES-256, `SecureRandom`, when a case is created | Case Manager memory, briefly; on disk only wrapped (40 bytes) in `cases.wrapped_key` |
+| Record HMAC key | 32 random bytes, on the host | the Case Manager only, outside the database |
 
 **Messages.**
 
-1. *Create a case* (Case Manager to Key Vault, mutual TLS): the Case Manager makes a DEK and asks for it to be wrapped, then stores only the wrapped value.
-2. *Upload*: the employee sends the file with its SHA-256 and a signed statement (`evidence_transfer`: case, name, size, hash, signer, time, one-time number). The Case Manager checks the token, the case assignment and the statement, asks the Key Vault to unwrap the case's DEK, encrypts the file with AES-256-GCM, and stores the item with an HMAC.
-3. *Download or check*: the employee sends a signed `evidence_download`. The Case Manager unwraps the DEK, decrypts (GCM verifies the tag), and then re-checks the SHA-256, the size and the record's HMAC before sending anything.
+1. *Create a case*: the Case Manager makes a DEK, has the Key Vault wrap it, and stores only the wrapped value.
+2. *Upload*: the employee sends the file, its SHA-256 and a signed `evidence_transfer` statement. The Case Manager checks the token, the assignment and the statement, has the Key Vault unwrap the case's DEK, encrypts with AES-256-GCM and stores the item with an HMAC.
+3. *Download or check*: the employee sends a signed `evidence_download`. The Case Manager unwraps the DEK, decrypts (GCM verifies the tag), and re-checks the SHA-256, the size and the HMAC before sending anything.
 
-Wrap and unwrap (messages 1 and 2, illustrative values):
-
-```
-Case Manager -> Key Vault   POST https://10.10.50.32/wrap
-  {"dek": "aLEr8OjHl7CqyzCjbNIc+mURyQd/XygrldZuM6hddFc="}                       (32 bytes)
-Key Vault -> Case Manager   200
-  {"wrappedDek": "zbl12iQxwTVxe8oSe+NOu7AaLgoocYxaTn/7plTTfpCG7hyC/8es5w=="}    (40 bytes: key + 8-byte check)
-
-Case Manager -> Key Vault   POST https://10.10.50.32/unwrap
-  {"wrappedDek": "zbl12iQxwTVxe8oSe+NOu7AaLgoocYxaTn/7plTTfpCG7hyC/8es5w=="}
-Key Vault -> Case Manager   200  {"dek": "aLEr8OjHl7CqyzCjbNIc+mURyQd/XygrldZuM6hddFc="}
-```
-
-The signed statement of an upload (plain text; the employee signs exactly these bytes with SHA256withRSA, and the request carries it with the signature and the certificate):
+Example, with illustrative values (shortened):
 
 ```
-CBL-SIGNED-ACTION-1
-action=evidence_transfer
-case=CBL-2026-0003
-name=mock_evidence.txt
-size=18
-sha256=a0489cd26af2937bbf4c65fa2e93723082521c981ecabcefff7115ca22f3ccc1
-signer=22222222-2222-4222-8222-222222222222
-time=2026-12-13T00:37:31Z
-nonce=931523f5f849bc62f4cbcca836e69db1
-```
+Case Manager -> Key Vault   POST /wrap   {"dek": "aLEr8Oj...hddFc="}            the 32-byte case key
+Key Vault -> Case Manager   200          {"wrappedDek": "zbl12iQ...8es5w=="}   40 bytes, kept in the database
 
-Encryption of the file, and what is stored:
+The employee signs:  action=evidence_transfer  case=CBL-2026-0003  name=mock_evidence.txt
+                     size=18  sha256=a0489cd2...3ccc1  signer=2222...  time=...  nonce=...
 
-```
-IV              = 16b819e3e864f35677eef633                                  (12 random bytes)
-AAD             = 396680dc-da43-4dfd-8a34-4b3c441254f2                      (case id)
-                  | 573b6be6-ae55-4e4d-b673-41debdaaaf52                    (evidence id)
-                  | a0489cd26af2937bbf4c65fa2e93723082521c981ecabcefff7115ca22f3ccc1   (SHA-256)
-file on disk    = IV || AES-256-GCM(DEK, IV, AAD, plaintext) || 16-byte tag   (12 + 18 + 16 = 46 bytes)
-database row    = id, case, name, size = 18, hash, mac, acquired_by
-mac             = HMAC-SHA256(hmac.key, each field with its length in front)
+On disk:  IV (12 bytes) || AES-256-GCM(case key, extra data = case id | item id | sha256) || tag (16 bytes)
 ```
 
 **Why it holds.**
 
-- *One case's key opens only that case.* A different case has a different DEK, and the file's additional data names its case, its item and its hash. A file moved to another case or item, or whose hash was changed, fails to decrypt.
-- *Stealing the storage is not enough.* The disk holds ciphertext, the database holds wrapped DEKs, and the KEK is on a third machine that answers only the Case Manager.
-- *A changed wrapped key is refused.* The key wrap carries an integrity check, so an altered value comes back as `400 cannot unwrap`.
-- *Record fields are protected too.* GCM covers the file; the HMAC, whose key is not in the database, covers name, size, hash and who acquired it.
-- *Rotating the KEK needs no re-encryption of files.* Only the 40-byte wrapped keys would be re-wrapped. (The `key_version` column is there for it; rotation is not built.)
+- One case's key opens only that case, and the additional data (AAD) names the case, the item and the hash, so a file moved elsewhere or with a changed hash fails to decrypt.
+- Stealing the storage is not enough: the disk holds ciphertext, the database holds wrapped keys, and the KEK is on a third machine that answers only the Case Manager. An altered wrapped key is refused (`400 cannot unwrap`).
+- GCM covers the file and the HMAC, whose key is outside the database, covers name, size, hash and acquirer.
 
-**What the mock leaves out.** The KEK is a file (no hardware module, no seal or unseal). The Vault only wraps and unwraps: the plain DEK crosses the network inside mutual TLS in both directions, where a real Vault would generate or hold the key and do the work itself. There is no access policy beyond the one caller certificate, no audit trail in the Vault, and no key versions or rotation. The wrapped key sits in a column of the case's own row (`cases.wrapped_key`), but the wrap itself carries no case identifier; the files' additional data names the case, so a wrapped key copied into another case's row would not make that case's existing files readable. Every read or write needs the Vault, so if it is down the evidence is unavailable until it returns.
+**About the mock.** Our Key Vault is a simplification of a real vault such as HashiCorp Vault, made for hardware reasons: it runs as a small Java service on an ordinary virtual machine, and its key-encryption key is a file.
 
 ### 2.5. Demonstration Tests (D5)
 

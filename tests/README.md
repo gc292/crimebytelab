@@ -13,7 +13,7 @@ local test database, set `PGBIN` to the `bin` folder of a full PostgreSQL instal
 | Level | What it is | Runs on | Size |
 | --- | --- | --- | --- |
 | Unit tests | JUnit, one class under test | this machine | 27 tests |
-| End-to-end | the real CLI against the real servers and a real PostgreSQL | this machine, no VMs | 65 checks |
+| End-to-end | the real CLI against the real servers and a real PostgreSQL | this machine, no VMs | 76 checks |
 | VM checks | the same programs on the seven VMs, over WireGuard and the firewalls | the VMs, by hand | see the end |
 
 ## Unit tests (JUnit, `mvn test`)
@@ -44,7 +44,7 @@ in with are written to the state file and come back after a reload (a restart).
 
 It starts PostgreSQL and the four servers (`infra/scripts/run-local.sh --serve`, with the login rate limit raised) and
 drives the Employee CLI as bob (manager) and charlie (examiner). Each run creates its own cases, so it can be repeated.
-The 65 checks are in these groups:
+The 76 checks are in these groups:
 
 - **Login.** bob logs in as a manager; a wrong password is refused.
 - **Case numbers.** The server issues the number (`CBL-<year>-<n>`) and two cases never get the same one.

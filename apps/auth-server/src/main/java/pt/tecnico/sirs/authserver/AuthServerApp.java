@@ -22,12 +22,11 @@ import pt.tecnico.sirs.common.Tls;
  * (see {@link AuthState}) and survives it.
  *
  * A login proves two things: the password, and a signature with the employee's own key (certificate of the
- * Employee CA). First the user asks for a nonce, then signs it together with a nonce of their own and the
- * server's name, and sends the signature with the password; a recorded login is useless, because its nonce
- * was used up.
+ * Employee CA). First the user asks for a nonce, then signs it together with the server's name, and sends the
+ * signature with the password; a recorded login is useless, because its nonce was used up.
  *
  * POST /challenge {"username"}
- * POST /login {"username", "password", "serverNonce", "clientNonce", "statement", "signature", "certificate"}
+ * POST /login {"username", "password", "serverNonce", "statement", "signature", "certificate"}
  * POST /refresh {"refreshToken"}, POST /logout {"refreshToken"}
  * For managers, with their access token and a signed statement (statement, signature, certificate):
  * POST /accounts/disable {"userId"}, POST /accounts/enable {"userId"}, POST /certificates/revoke {"serial"}.
@@ -143,7 +142,6 @@ public class AuthServerApp {
         String username = body.path("username").asText("");
         String password = body.path("password").asText("");
         String serverNonce = body.path("serverNonce").asText("");
-        String clientNonce = body.path("clientNonce").asText("");
 
         // The nonce is used up whatever follows. Without a valid one the password is not even tried (a name
         // that no account has makes the check take as long, without counting against anyone).
@@ -159,8 +157,6 @@ public class AuthServerApp {
             failure = "no_challenge";
         } else if (user.isEmpty()) {
             failure = "password";
-        } else if (!clientNonce.matches("[0-9a-f]{32}")) {
-            failure = "client_nonce";
         } else {
             try {
                 var signed = signatures.verify(
@@ -173,9 +169,7 @@ public class AuthServerApp {
                         "server",
                         SERVER_NAME,
                         "server_nonce",
-                        serverNonce,
-                        "client_nonce",
-                        clientNonce
+                        serverNonce
                     ),
                     Instant.now()
                 );

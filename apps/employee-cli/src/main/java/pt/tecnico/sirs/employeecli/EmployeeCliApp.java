@@ -168,8 +168,8 @@ public class EmployeeCliApp {
 
     /**
      * The login proves the password and the signing key. First the Auth server gives a nonce; the user signs it,
-     * with a nonce of their own and the server's name, and sends the signature with the password. The key is
-     * the one named after the user name (see {@link Signer#defaultFile}).
+     * with the server's name, and sends the signature with the password. The key is the one named after the
+     * user name (see {@link Signer#defaultFile}).
      */
     private void login()
         throws IOException, GeneralSecurityException, InterruptedException
@@ -203,18 +203,12 @@ public class EmployeeCliApp {
         }
         var nonce = JSON.readTree(challenge.body());
         String serverNonce = nonce.path("serverNonce").asText();
-        String clientNonce = Signer.newNonce();
         var fields = new java.util.LinkedHashMap<String, String>();
         fields.put("username", username);
         fields.put("password", password);
         fields.put("serverNonce", serverNonce);
-        fields.put("clientNonce", clientNonce);
         fields.putAll(
-            key.signLogin(
-                nonce.path("server").asText(),
-                serverNonce,
-                clientNonce
-            )
+            key.signLogin(nonce.path("server").asText(), serverNonce)
         );
 
         var response = server.postJson("/auth/login", json(fields));
