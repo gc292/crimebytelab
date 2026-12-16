@@ -3,7 +3,7 @@
 #   report/build.sh          build the PDF
 # report.tex holds the layout (A4, 11 pt, cover page, "X / Y" page numbers); this script turns the body of
 # REPORT.md, from "1. Design" to the end of the Discussion, into build/body.tex. The template's instruction
-# lines are left out; the missing technology diagram becomes a framed placeholder of about its size.
+# lines are left out; diagrams are included from their paths in REPORT.md.
 # Needs pandoc 3 and XeLaTeX.
 set -euo pipefail
 cd -- "$(dirname -- "$0")"
@@ -13,9 +13,8 @@ python3 - ../REPORT.md build/body.md <<'PY'
 import re, sys
 text = open(sys.argv[1], encoding="utf-8").read()
 body = text[text.index("## 1. Design"):text.index("**END OF REPORT**")]
-# the missing diagram of 1.5: a placeholder of about the space it will take
-body = re.sub(r"_\(Detailed diagram with technology choices\.\)_\s*\n\s*_\(Diagram should[^\n]*\)_",
-              lambda m: "```{=latex}\n\\placeholder{Technology diagram (to be added)}\n```", body)
+# Start the main parts on separate pages so their page limits can be checked.
+body = re.sub(r"(?m)^((?:## [23]\.) .*)$", lambda m: "```{=latex}\n\\clearpage\n```\n\n" + m.group(1), body)
 body = re.sub(r"(?m)^_\(.*?\)_\\?\s*$\n?", "", body)          # template instruction lines
 body = re.sub(r"(?m)^\.\.\.\s*$\n?", "", body)                 # template placeholders
 body = re.sub(r"(?m)^(#{2,3}) \d+(\.\d+)*\. ", r"\1 ", body)   # LaTeX numbers the sections itself
@@ -23,7 +22,7 @@ body = re.sub(r"(?m)^---\s*$", "", body)                       # horizontal rule
 open(sys.argv[2], "w", encoding="utf-8").write(body)
 PY
 
-pandoc build/body.md -f markdown -t latex --shift-heading-level-by=-1 --syntax-highlighting=none -o build/body.tex
+pandoc build/body.md -f markdown-implicit_figures -t latex --shift-heading-level-by=-1 --no-highlight -o build/body.tex
 
 # every table gets a full grid: a line between columns and after every row
 python3 - build/body.tex <<'PY'
@@ -53,6 +52,11 @@ for line in open(path, encoding="utf-8").read().split("\n"):
     else:
         out.append(line)
 text = "\n".join(out)
+# Keep each protocol message together instead of splitting it across pages.
+import re
+text = re.sub(r"\\begin\{verbatim\}.*?\\end\{verbatim\}",
+              lambda match: "\\begin{minipage}{\\linewidth}\n" + match.group(0) + "\n\\end{minipage}\\par\\medskip",
+              text, flags=re.S)
 # a code-style path may break after a slash, instead of running out of its cell
 import re
 text = re.sub(r"\\texttt\{([^{}]*)\}", lambda m: "\\texttt{" + m.group(1).replace("/", "/\\allowbreak{}") + "}", text)

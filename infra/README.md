@@ -15,7 +15,7 @@ The Employee is the only VM with Xfce and Firefox. Open its console in virt-mana
 
 ## Firewall and routing
 
-Configure routes and firewall rules manually or through per-machine scripts. The package playbook does not change firewall rules. Certificate distribution through Ansible is accepted. The database and Java-service playbooks also configure services; that use of Ansible remains under review. The existing UI firewall script is in `config/employee-ui-server/firewall.sh`. Corporate routes and application-interface firewall rules have been configured and tested with the Java services. Restrictions on the management plane and the Internal Firewall’s own INPUT/OUTPUT remain deferred.
+Configure routes and firewall rules manually or through per-machine scripts. The package playbook does not change firewall rules. Certificate distribution through Ansible is accepted. The database and Java-service playbooks also configure services; that use of Ansible remains under review. The existing UI firewall script is in `config/employee-ui-server/firewall.sh`. Corporate routes and application-interface firewall rules have been configured and tested with the Java services. The Internal Firewall also drops INPUT/OUTPUT on its three application interfaces; the management plane is separate.
 
 ## Corporate network scripts
 

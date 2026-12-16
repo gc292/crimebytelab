@@ -1,43 +1,28 @@
 # T58 CrimeByteLab Project Report
 
-_(DELETE ALL INSTRUCTION LINES, like this one, AFTER COMPLETING THEM.)_
-
-_(Update this page as you progress in the project.)_
-
 ## 1. Design
 
 ### 1.1. Business Model
 
-![Business Model Diagram](resources/SIRS_Business_Model_Diagram.drawio.png)
+![Business Model Diagram](resources/SIRS_Business_Model_Diagram.drawio.png){height=39%}
 
 [XML file](resources/SIRS_Business_Model_Diagram.drawio.xml)
 
 ### 1.2. Security Policy
 
-- Goal: Confidentiality, Availability and Authentication.
-    - Policy: Evidence is accessible only to authorized personnel, whenever it is needed.
-
-- Goal: Integrity
-    - Policy: Evidence is protected from unauthorized changes, and any tampering can be detected.
-
-- Goal: Containment
-    - Policy: Evidence is handled only in trusted, dedicated environments.
-
-- Goal: Accountability
-    - Policy: Actions are recorded, and records are protected from alteration.
-
-- Goal: Authenticity
-    - Policy: Communications with customers are verified.
-
-- Goal: Least privilege
-    - Policy: Users get only the access their role requires.
-
-- Goal: Isolation
-    - Policy: Data moves in and out of the forensic environment only through controlled channels.
+| Goal | Policy |
+| --- | --- |
+| Confidentiality, Availability and Authentication. | Evidence is accessible only to authorized personnel, whenever it is needed. |
+| Integrity | Evidence is protected from unauthorized changes, and any tampering can be detected. |
+| Containment | Evidence is handled only in trusted, dedicated environments. |
+| Accountability | Actions are recorded, and records are protected from alteration. |
+| Authenticity | Communications with customers are verified. |
+| Least privilege | Users get only the access their role requires. |
+| Isolation | Data moves in and out of the forensic environment only through controlled channels. |
 
 ### 1.3. System Architecture
 
-![System Architecture Diagram](resources/System%20Diagram.drawio.png)
+![System Architecture Diagram](resources/System%20Diagram.drawio.png){width=100% height=80%}
 
 [XML file](resources/System%20Diagram.drawio.xml)
 
@@ -47,7 +32,7 @@ _(Update this page as you progress in the project.)_
 
 - Mechanism: Encrypted channels. Purpose: Data in transit can't be read or modified, and both endpoints are authenticated.
 - Mechanism: Encrypted evidence and case files in storage, with one key per case. Purpose: Only actors cleared for a case, on a need-to-know basis, can read its files, and a breach of one case's key exposes no other case.
-- Mechanism: User authentication and RBAC with per-case assignment and least privilege. There are two roles: managers, who open cases, assign examiners, manage accounts and certificates and read the audit log, and examiners. Purpose: Identify each person accessing the system and grant only the permissions their duties require: examiners reach only the cases they are assigned to, and every manager action is signed and logged.
+- Mechanism: User authentication and RBAC with per-case assignment and least privilege. There are two roles: managers, who open cases, assign examiners, manage accounts and certificates and read the audit log, and examiners. Purpose: Identify each person accessing the system and grant only the permissions their duties require: examiners reach only the cases they are assigned to, and case assignments and sensitive administrative actions are signed and logged.
 
 **Isolation**
 
@@ -76,21 +61,21 @@ Certificates bind each entity and server to a verifiable public key; mutual auth
 
 ### 1.5. Technology Definition
 
-_(Detailed diagram with technology choices.)_
+![Technology Definition Diagram](resources/Technology_Definition_Diagram.png){height=46%}
 
-_(Diagram should be included both in `.png` format, with adequate width, and also `.drawio` source XML format.)_
+[XML file](resources/Technology_Definition_Diagram.xml)
 
-| Layer | Choice (version used) | Why |
-| --------------- | ----------------------------------------------------------- | -------------------------- |
-| Machines | [Vagrant](https://www.vagrantup.com/) 2.4.9 with [VirtualBox](https://www.virtualbox.org/) 7.2 (or [KVM/libvirt](https://libvirt.org/)); [Ubuntu Server](https://ubuntu.com/server) 24.04.5 LTS, kernel 6.8, from the [bento](https://github.com/chef/bento) box | Seven repeatable machines defined in one file (`infra/topology.yml`) |
-| Provisioning | [Ansible](https://www.ansible.com/) core 2.21 (packages, certificates, database, service settings), Make, one shell script per machine for routes, firewall and services | Repeatable setup; firewall changes stay a reviewed, deliberate step |
-| Application services | [OpenJDK](https://openjdk.org/) 21, built with [Maven](https://maven.apache.org/) 3.9; [Javalin](https://javalin.io/) 7.3.0 (HTTP and TLS), [Jackson](https://github.com/FasterXML/jackson) 2.23.0, [java-jwt](https://github.com/auth0/java-jwt) 4.5.0 (RS256 tokens), [bcrypt](https://github.com/patrickfav/bcrypt) 0.10.2 (cost 12); systemd 255 units | One language for the five programs; the JDK already provides TLS 1.3, AES-GCM, AES key wrap, HMAC and SHA-256 |
-| Database | [PostgreSQL](https://www.postgresql.org/) 16.16 with `pgcrypto`; [JDBC driver](https://jdbc.postgresql.org/) 42.7.7 | Triggers and grants make the audit log append-only; TLS 1.3 and SCRAM-SHA-256 for the connection |
-| Key management | A small Java service (`key-vault`) that stands in for [HashiCorp Vault](https://www.vaultproject.io/): AES-256 key wrap ([RFC 3394](https://www.rfc-editor.org/rfc/rfc3394)) with a key-encryption key | A key service on its own machine, without the weight of a real Vault |
-| Secure channels | [WireGuard](https://www.wireguard.com/) (wireguard-tools 1.0.20210914) for employee access; TLS 1.3 with mutual authentication between all programs, X.509 certificates from two CAs made with [OpenSSL](https://www.openssl.org/) (1.1.1 or newer) and `keytool` (PKCS#12 stores) | Two independent layers (device, then program); separate trust anchors for machines and for people |
-| Firewalls | [iptables](https://www.netfilter.org/) 1.8.10 (nf_tables), saved with `netfilter-persistent`; IP forwarding enabled only on the internal firewall | Default-deny on every machine, with the same rule at both ends of each allowed flow |
-| Cryptography | RSA-3072 (CA, machine, employee and token keys) and SHA256withRSA signatures; AES-256-GCM (evidence files); AES-256 key wrap (case keys); HMAC-SHA256 (evidence records); SHA-256 (hashes, audit chain) | Standard primitives from the course; no home-made algorithms |
-| Tests | [JUnit](https://junit.org/) 5.12.2 with Maven Surefire 3.5.4; a shell end-to-end test against a local PostgreSQL | 27 unit tests |
+The diagram shows the initial full-scenario proposal. The deployed subset uses the Java stack below and omits the Session Store and Corporate databases.
+
+| Layer | Technologies used |
+| --- | --- |
+| Machines | [Ubuntu](https://ubuntu.com/server) 24.04.5; [Vagrant](https://www.vagrantup.com/) 2.4.9; [VirtualBox](https://www.virtualbox.org/) 7.2 or [KVM/libvirt](https://libvirt.org/). |
+| Setup | [Ansible](https://www.ansible.com/) core 2.21, Make, per-VM Bash scripts and systemd 255. |
+| Applications | [OpenJDK](https://openjdk.org/) 21, [Maven](https://maven.apache.org/) 3.9, [Javalin](https://javalin.io/) 7.3.0, [Jackson](https://github.com/FasterXML/jackson) 2.23.0, [java-jwt](https://github.com/auth0/java-jwt) 4.5.0, [bcrypt](https://github.com/patrickfav/bcrypt) 0.10.2. |
+| Storage | [PostgreSQL](https://www.postgresql.org/) 16 with `pgcrypto`; [JDBC](https://jdbc.postgresql.org/) 42.7.7. |
+| Channels/filtering | [WireGuard](https://www.wireguard.com/) tools 1.0.20210914; [iptables](https://www.netfilter.org/) 1.8.10; TLS 1.3 negotiated in tests (Java also enables 1.2); [OpenSSL](https://www.openssl.org/) and JDK PKCS#12 stores. |
+| Cryptography | RSA-3072/SHA256withRSA, RS256 JWTs, AES-256-GCM, AES-256 key wrap ([RFC 3394](https://www.rfc-editor.org/rfc/rfc3394)), HMAC-SHA256 and SHA-256. |
+| Tests | [JUnit](https://junit.org/) 5.12.2, Surefire 3.5.4 and shell integration tests. |
 
 ---
 
@@ -100,7 +85,7 @@ _(Diagram should be included both in `.png` format, with adequate width, and als
 
 The prototype is seven Ubuntu Server 24.04 virtual machines, created by Vagrant from `infra/topology.yml`. Four isolated /24 networks join them. Only the internal firewall is on more than one internal network, so every path between the UI, the Auth server and the Case Manager passes through it.
 
-![Application network topology](resources/network/topology.png){width=40%}
+![Application network topology](resources/network/topology.png){width=99%}
 
 | Machine | Networks and addresses | Size |
 | ------------------------------ | ------------------------------------------------------ | ---------------- |
@@ -116,21 +101,21 @@ Employees reach the UI server only through a WireGuard tunnel (10.10.90.0/24), d
 
 ### 2.2. Application and Database Services (D2)
 
-The application is five Java programs on a shared library, plus one PostgreSQL database. Each server is a systemd service run by an unprivileged user, listens on a single TCP/443 port with TLS 1.3 and mutual authentication.
+The application is five Java programs on a shared library, plus one PostgreSQL database. Each Java server is an unprivileged systemd service on TCP/443 with mutual TLS. Tests negotiated TLS 1.3; Java also enables TLS 1.2.
 
 | Program | What it does | State it keeps |
 | --------------------------- | --------------------------------------------------- | ---------------------- |
-| Employee CLI (`employee`) | The employee's interface. Hashes files and signs every action that changes something with the employee's own key, which never leaves the machine. | none; holds the key and the session cookie |
+| Employee CLI (`employee`) | The employee's interface. Hashes files and signs login challenges, assignments, uploads/downloads and sensitive administrative actions locally with the employee's key. | none; holds the key and the session cookie |
 | UI server (`employee-ui-server`) | The only entry point, reached through the VPN. Forwards logins to Auth and case requests to the Case Manager; the client holds only an opaque cookie, the server holds the tokens. | sessions, in memory |
 | Auth server (`auth-server`) | Checks the password and a signature over a one-time challenge, then issues an access token and a single-use refresh token. Managers disable accounts and revoke certificates here, with a signed command. | in memory, plus a small file with the disabled accounts, revoked certificates and certificate serials; no database |
-| Case Manager (`case-manager-server`) | Cases, assignments, evidence upload, download and integrity check, the audit log. Checks the token, the signed statement and the user's assignment on every request; encrypts the evidence (section 2.4). | the case database and the encrypted evidence files |
+| Case Manager (`case-manager-server`) | Cases, assignments, evidence upload, download and integrity check, the audit log. Checks tokens and case access; requires signatures for the protected operations and encrypts evidence (section 2.4). | the case database and the encrypted evidence files |
 | Key Vault (`key-vault`) | Mock key-management service: wraps and unwraps case keys with the key-encryption key (section 2.4). | the key-encryption key, a file |
 
 **Database.** One PostgreSQL 16 database (`cases`) with eight tables, from the cases (each with its wrapped key) to the audit log. The Case Manager connects over TLS 1.3 with a SCRAM password, only from its own address, as a role with just the rights it needs. The evidence, integrity, signed-action, custody and audit tables are append-only (no update or delete right, and a trigger refuses both), and each audit row carries the hash of the previous one.
 
 ### 2.3. Firewalls and Secure Channels (D3)
 
-**Permitted communications.** Every machine has its own default-deny firewall (iptables, saved with `netfilter-persistent`), and the internal firewall forwards only what the table lists (its `FORWARD` policy is drop). Replies travel back only as established traffic. No other connection is allowed between the machines. Each flow is allowed at both ends, and between networks also by the internal firewall.
+**Permitted communications.** Server application interfaces use default-deny iptables rules, saved with `netfilter-persistent`. The Internal Firewall forwards only UI-to-Auth and UI-to-Case Manager traffic listed below; its `FORWARD` policy is DROP. Server rules restrict the remaining flows to their designated callers and established replies. Other new application connections are blocked.
 
 | Flow | From to | Protocol | Protection |
 | -------------- | ------------------------------ | -------------- | ------------------------------------------ |
@@ -139,7 +124,7 @@ The application is five Java programs on a shared library, plus one PostgreSQL d
 | Database | Case Manager to 10.10.50.22 | TCP 5432 | TLS 1.3, server certificate verified, SCRAM password; only that role and address |
 | Keys | Case Manager to Key Vault 10.10.50.32 | TCP 443 | mutual TLS 1.3; accepts only the Case Manager's certificate |
 
-**Secure channels.** The VPN authenticates the *device*: the two WireGuard peers know each other's public key and accept packets only from the other's tunnel address. Inside the tunnel, mutual TLS authenticates the *program*, and the login and signed actions authenticate the *person*. The management interface of each machine (used by Vagrant and Ansible) and the internal firewall's own input and output rules are not yet restricted.
+**Secure channels.** The VPN authenticates the *device*: the two WireGuard peers know each other's public key and accept packets only from the other's tunnel address. Inside the tunnel, mutual TLS authenticates the *program*, and the login and signed actions authenticate the *person*. Internal Firewall INPUT/OUTPUT drops traffic on its three application interfaces; IPv6 application traffic and forwarding are blocked.
 
 **Cryptographic keys.**
 
@@ -156,7 +141,7 @@ The key-encryption key and the record HMAC key are described in section 2.4. The
 
 **Problem.** Evidence must stay confidential even if an attacker gets the evidence disk, a database dump or a backup, and one case's key must not open another case. We use **envelope encryption**: each case has its own data-encryption key (DEK) that encrypts that case's files. The DEK is stored only wrapped (encrypted), and the key that wraps it, the key-encryption key (KEK), lives on a separate machine, the Key Vault, a mock of a service such as HashiCorp Vault, simplified for hardware reasons. The pattern is standard; what we designed is how keys and ciphertext are bound to the case, the item, the file's hash and the employee's signed request, so that a mix-up or a change is detected.
 
-**Participants and trust.** The *UI server* relays over mutual TLS and holds no key. The *Case Manager* authorises, creates the DEK, encrypts and decrypts; it is the only component that handles plaintext evidence and DEKs. The *Key Vault* holds the KEK, wraps and unwraps, and answers only the Case Manager. The *database and the disk* hold only ciphertext, wrapped keys and metadata, which we assume can be copied.
+**Participants and trust.** The *UI server* relays over mutual TLS and holds no evidence-encryption keys; it and the Employee handle plaintext evidence during transfer. The *Case Manager* authorises, creates DEKs, encrypts and decrypts. The *Key Vault* holds the KEK, wraps/unwraps DEKs and answers only the Case Manager. Both Case Manager and Vault process plaintext DEKs. Storage holds encrypted evidence, wrapped keys and metadata; titles and filenames remain cleartext.
 
 **Keys.** The KEK (AES-256, made on the host, kept only on the Key Vault), one DEK per case (AES-256, made by the Case Manager, stored only wrapped) and the record HMAC key (made on the host, kept only by the Case Manager). The employee, TLS and token keys are in section 2.3.
 
@@ -164,7 +149,7 @@ The key-encryption key and the record HMAC key are described in section 2.4. The
 
 1. *Create a case*: the Case Manager makes a DEK, has the Key Vault wrap it, and stores only the wrapped value.
 2. *Upload*: the employee sends the file, its SHA-256 and a signed `evidence_transfer` statement; the Case Manager checks them, has the Key Vault unwrap the case's DEK, encrypts with AES-256-GCM and stores the item with an HMAC.
-3. *Download or check*: after a signed `evidence_download`, the Case Manager unwraps the DEK, decrypts (GCM verifies the tag) and re-checks the hash, the size and the HMAC before sending anything.
+3. *Download*: after a signed `evidence_download`, the Case Manager unwraps the DEK, decrypts (GCM verifies the tag) and checks hash, size and HMAC before release. `check-evidence` performs server integrity checks with an authenticated token; it does not require an action signature.
 
 Example, with illustrative values (shortened):
 
@@ -188,7 +173,7 @@ On disk:  IV (12 bytes) || AES-256-GCM(case key, extra data) || tag (16 bytes)
 
 ### 2.5. Demonstration Tests (D5)
 
-The 27 unit tests and the end-to-end script run with `tests/run.sh`; the checks on the virtual machines were done by hand, through the VPN.
+`tests/run.sh` runs the 27 unit tests and local end-to-end script. Separate VPN-based VM checks and build hashes are documented in [the validation record](docs/NETWORK_CONSIDERATIONS.md#current-deployment-recovery-and-ipv6-validation-16-december-2026).
 
 | Mechanism | Procedure | Expected and observed result |
 | -------------- | -------------------------------------------------- | ------------------------------------ |
@@ -197,10 +182,10 @@ The 27 unit tests and the end-to-end script run with `tests/run.sh`; the checks 
 | Signed actions | raw requests: unsigned, for another item, stale, wrong signer, changed, replayed | all refused (400, 403, 409), nothing stored |
 | Access control | an examiner reads a case before assignment, after it, after removal | 403, 200, 403 |
 | Encryption and integrity | a changed byte, a deleted file, a changed record, a moved file | check fails, download refused, check recorded |
-| Revocation | disable an account and revoke a certificate during an open session; restart Auth | session ends (401), logins refused, kept after restart |
-| Audit log | `audit-log` after the tests | every step and refusal recorded; chain intact |
+| Revocation | disable an account and revoke a personal signing certificate during an open session; restart Auth | session ends (401), logins refused, kept after restart |
+| Audit log | `audit-log` + SQL | case operations/refusals recorded; links and row hashes verified |
 
-On the VMs we also checked that the blocked paths time out, and that the services recover from crashes, from stopped dependencies and from a reboot of the database machine, with their data and the audit chain intact.
+Current-build VM checks covered dependency outages (502/500), systemd recovery from Java crashes, DB/firewall reboots, IPv6 DROP counters and backup/restore. Restored data/key fingerprints, signed downloads, integrity and audit checks passed. These checks used the existing cluster; full reconstruction on another host remains untested.
 
 ## 3. Discussion
 
@@ -213,14 +198,3 @@ On the VMs we also checked that the blocked paths time out, and that the service
 ---
 
 **END OF REPORT**
-
-_(The final version of the protocol should be submitted as a PDF._)
-
-_(For the report body, the font should be no smaller than 11pt, with standard line and character spacing.)_
-
-_(Page size is A4.)_
-
-_(Size restrictions: Cover: 1 page; Design: up to 4 pages; Prototype: up to 4 pages; Discussion: up to 1 page.\
-**Total: up to 10 pages.**)_
-
-_(Pages should be numbered with a label like `Page X of Y` or just `X / Y`.)_

@@ -56,11 +56,11 @@ The Internal Firewall routes APP-02 and APP-03 without terminating TLS. DATA-01 
 - The UI application makes its own outbound connections to managers. UI IPv4/IPv6 forwarding is disabled and FORWARD defaults to DROP.
 - UI-to-DB/Vault, Auth-to-Cases, manager-initiated UI connections, DB/Vault-initiated application connections and other unlisted application traffic are blocked.
 - IPv6 traffic on the server application interfaces and IPv6 forwarding are blocked; IPv4 loopback remains available.
-- **Management is a separate, unfinished plane:** all VMs also have `eth0` on `192.168.121.0/24`. It is still unrestricted and can bypass application-network policies. Internal Firewall INPUT/OUTPUT hardening also remains pending. The matrix must not be interpreted as complete VM isolation.
+- **Management is a separate, unfinished plane:** all VMs also have `eth0` on `192.168.121.0/24`. It is still unrestricted and can bypass application-network policies. Internal Firewall INPUT/OUTPUT drops traffic on its three application interfaces; only the explicitly allowed FORWARD flows cross it. The matrix must not be interpreted as complete VM isolation.
 
 ## Diagram
 
-[Open the SVG](../resources/network/topology.svg), [PNG](../resources/network/topology.png) or editable [Graphviz source](../resources/network/topology.dot). The arrows show allowed initiations; responses are implicit. Regenerate with `dot -Tsvg resources/network/topology.dot -o resources/network/topology.svg` (Graphviz).
+[Open the SVG](../resources/network/topology.svg) or [PNG](../resources/network/topology.png). The [renderer](../resources/network/render.py) fixes the orthogonal layout; regenerate both with `python3 resources/network/render.py` (requires `rsvg-convert`, from `librsvg2-bin`). The [DOT file](../resources/network/topology.dot) retains the logical connectivity reference. Arrows show permitted request paths, including forwarding through the Internal Firewall; replies follow the reverse path.
 
 ![Application network topology](../resources/network/topology.svg)
 
@@ -93,6 +93,36 @@ The intermittent immediate post-login `401` was reproduced: the same correctly s
 
 Six regression tests and the full Maven build passed. On the VMs, an issued-at two seconds ahead returned 200; an issued-at ten seconds ahead, expired tokens, future `nbf`, wrong signatures, wrong issuers and wrong audiences returned 401. Five immediate Java CLI login/list/logout cycles passed after deploying the corrected JAR. The temporary debug override and token-header file were removed. Clocks still need to remain synchronised: larger drift is intentionally rejected. These checks do not constitute a full authentication stress test or security assessment.
 
+## Current deployment, recovery and IPv6 validation (16 December 2026)
+
+All five Java programs were rebuilt from source at commit `55a7a07` with `mvn package`; all 27 unit tests passed. The four installed server JARs and every CLI library were compared by SHA-256 with that build. The database schema was upgraded in one transaction, without loading seed data or regenerating keys. Existing cases, evidence and audit history were retained. The current CLI supports `audit-log` and `list-accounts`; login, case creation, confirmed signed upload, read and download were exercised over WireGuard and mTLS.
+
+The recovery fixture is case `CBL-2026-0001`, evidence `96e991f6-eb93-4efa-a279-364958450598`: a 52-byte synthetic file with SHA-256 `92b8eec94da5c9dff3a812f8bcebb27339db489ed3c24de91a2a564cdb1f25ec`.
+
+| Scenario | Observed result |
+| --- | --- |
+| Vault stopped with `systemctl stop` | Signed download returned HTTP 502; no destination file was saved. |
+| PostgreSQL stopped | Case listing returned HTTP 500. |
+| Either dependency started again | Signed download succeeded and matched the original bytes. |
+| Case Manager, Vault, Auth and UI processes killed individually with SIGKILL | systemd started new processes. After each recovery, a fresh login and signed download succeeded. This does not imply existing sessions survive a restart. |
+| Database and Internal Firewall VM reboots | PostgreSQL, saved IPv4/IPv6 rules and forwarding recovered; a subsequent signed download of the current-build fixture matched the original. |
+| Consistent backup | With the four Java services stopped, `pg_dump -Fc` saved the database; archives saved encrypted evidence, server keys/settings, Employee credentials and PostgreSQL configuration/TLS keys. PostgreSQL globals and host PKI were also backed up. |
+| Actual database restore | `pg_restore --clean --if-exists --exit-on-error` restored the application database. Counts and canonical row fingerprints matched for all eight tables before services restarted. |
+| Actual evidence/key/configuration restore | Original server state and credential directories were moved aside and restored from archives. File hashes matched the backup, including encrypted evidence. Employee credentials and the PostgreSQL TLS key were also restored. |
+| Application after restore | HTTPS readiness was checked before using the CLI; login, signed download, exact byte comparison, integrity check and audit-link check passed. systemd being active alone did not guarantee HTTPS readiness. |
+| Host PKI archive | All 82 files matched after extraction into an isolated private directory; the live host PKI was not overwritten. |
+| Audit validation | Historical row hashes were recomputed using the pre-upgrade backup's format; their stored hash bytes were unchanged in the live database. Every post-upgrade row hash was recomputed using the current format. Both checks and predecessor-link continuity found zero mismatches. The CLI's `audit-log` itself checks predecessor links, not individual row hashes. |
+
+Backups, deployment hashes and detailed test logs are retained outside the repository in a private local backup directory (directory mode 0700, archive/dump files 0600). CA private keys were not distributed. The restore exercised the existing PostgreSQL cluster and service identities; recreating a host/cluster and restoring roles from scratch was not tested. No keys were rotated. Temporary downloaded files and restore-check directories were removed.
+
+### IPv6 traffic checks
+
+Temporary ULA addresses and static neighbours were used so that blocked neighbour discovery could not mask the tested filter. A positive ICMPv6 echo control first proved each path worked with narrowly scoped temporary exceptions. Removing the relevant exception then caused a timeout and increased the expected DROP counter.
+
+- INPUT and OUTPUT were exercised on all nine Ethernet application interfaces: UI external/UI, Internal Firewall UI/Auth/Cases, Auth, Case Manager, Case DB and Vault. The Employee's external interface supplied a test source; no Employee endpoint firewall is claimed.
+- FORWARD was tested on a routed UI-to-Auth path. IPv6 forwarding was enabled temporarily to test the chain independently; the positive control passed, then removing FORWARD exceptions incremented its default-DROP counter.
+- Original IPv6 rules, neighbours/routes and addresses were checked after cleanup; temporary rules/addresses were absent and Internal Firewall IPv6 forwarding was disabled again. The tunnel remains IPv4-only; these checks did not add IPv6 WireGuard peers or addresses.
+
 ## Remaining validation
 
 The main workflow is validated. Since the record above, these scenarios were also checked by hand on the VMs (9 to 10 December, VirtualBox, VMs rebuilt from scratch); the negative network tests of the record above were not repeated:
@@ -105,8 +135,8 @@ Still open:
 
 - Operational revocation of mTLS certificates and WireGuard peers (only personal signing certificates were revoked).
 - Refresh-token rotation and reuse, and the full session-expiry lifecycle.
-- Recover from service failures and restore persistent data and keys without losing access to encrypted evidence. Only restarting Auth and the Case Manager was tried.
+- Validate full recovery on another host/new PostgreSQL cluster, including role restoration; logical database and application-state backup/restore on the existing VMs passed the checks above.
 - Follow the README by hand on clean VMs or another host, including PKI distribution, database setup and service environment files.
-- Complete and test management-plane and Internal Firewall control-plane restrictions; SSH is deliberately deferred for this phase.
+- Management-plane restrictions are outside this application-network validation; SSH remains deferred.
 
 The local integration script and unit tests provide additional coverage, but they must not be presented as validation of all these scenarios on the seven-VM network.

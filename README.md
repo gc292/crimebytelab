@@ -7,9 +7,7 @@ This repository contains documentation and source code for the _Network and Comp
 See [REPORT](REPORT.md) for design and prototype descriptions.\
 This README explains how to install, run, and demonstrate the prototype.
 
-_(adapt all of the following to your project)_
-
-## Repository layout
+### Repository layout
 
 - [apps/](apps/) contains the Employee UI, Auth Manager, Case Manager, Key Vault and shared Java code.
 - [infra/](infra/) contains the network topology, Ansible inventory and dependencies, certificate tools and database SQL.
@@ -18,7 +16,7 @@ _(adapt all of the following to your project)_
 
 ## Installation
 
-The lab defines seven Ubuntu VMs across four isolated networks, using KVM/libvirt or VirtualBox.
+The lab defines seven Ubuntu VMs across four isolated networks, using KVM/libvirt or VirtualBox. See the [technology diagram](resources/Technology_Definition_Diagram.png).
 Vagrant creates the VMs and assigns their network interfaces and static IPs.
 Run commands from the project root.
 
@@ -56,19 +54,19 @@ sudo apt update && sudo apt install vagrant ansible
 All four application networks use /24. The Employee UI VM will terminate the VPN and run the Java server over the tunnel. The Employee workstation is the only VM planned to run a graphical desktop.
 See the [network considerations](docs/NETWORK_CONSIDERATIONS.md) and [deployment notes](infra/README.md).
 
-## Current state
+### Current state
 
 The Java CLI was tested from the Employee VM through WireGuard and the Java UI, Auth and Case Manager services, with PostgreSQL/TLS and the Java Key Vault on their own VMs. Login, case creation, signed upload/download and integrity checks succeeded. An examiner was refused before assignment and could download the same evidence after assignment. Application-interface firewalls are configured; management-network restrictions remain pending. See the [communication matrix and validation limits](docs/NETWORK_CONSIDERATIONS.md#communication-matrix), including the bounded JWT issued-at clock tolerance and the remaining management-network restrictions.
 
 Account disabling and certificate revocation were also tested end to end on the VMs: a disabled account or a revoked certificate ends the user's open sessions at once, a new login is refused, the refusal survives a restart of the Auth server, and a reissued certificate works. `list-accounts`, `audit-log` and the assignees shown by `read-case` were checked there as well.
 
-VM validation is not yet a complete application acceptance test: refresh-token reuse and recovery after service failures still need dedicated end-to-end scenarios. The deployment was rebuilt from scratch on clean VMs twice by running these steps from a script; following this README by hand on clean machines is still to be done.
+The VMs now run the current Java build. Dependency outages, Java process crashes, logical database and evidence/key restoration, and IPv6 application-interface filtering were validated; see the [detailed results](docs/NETWORK_CONSIDERATIONS.md#current-deployment-recovery-and-ipv6-validation-16-december-2026). Refresh-token reuse, the full session lifecycle and recovery on another host/new database cluster remain unvalidated. The deployment was rebuilt from scratch on clean VMs twice by running these steps from a script; following this README by hand on clean machines is still to be done.
 
-## Setup
+### Setup
 
 The commands below are setup building blocks; they do not yet reproduce the complete manually validated seven-VM deployment automatically. See [deployment notes](infra/README.md) and the remaining clean-deployment validation.
 
-### Where each command runs
+#### Where each command runs
 
 **Type every command on the host, from the repository root**, unless the text says "inside the Employee VM". The `make` targets and `infra/scripts/` connect to the VMs by themselves. The scripts in `infra/config/<vm>/` run inside that VM, where the folder is mounted at `/mnt/crimebytelab-config`; `vagrant ssh <vm> -c '...'` starts them from the host.
 
@@ -96,7 +94,7 @@ Only these scripts run inside the VMs:
 | `firewall.sh`             | all VMs except `employee`                                                                                       | once, the rules survive reboots |
 | `cli.sh`                  | `employee`                                                                                                      | each time you use the CLI      |
 
-### Steps
+#### Steps
 
 1. Create and start the VMs (on a VirtualBox host, use `--provider=virtualbox`):
 
@@ -151,7 +149,7 @@ Only these scripts run inside the VMs:
     done
     ```
 
-## Start the system
+## Run
 
 Type these on the host too. Each script runs inside the VM named in the command.
 
@@ -202,12 +200,12 @@ Type these on the host too. Each script runs inside the VM named in the command.
     exit
     ```
 
-## Test
+### Connection checks
 
-Check the tunnel. After the ping, `wg show` should list a recent handshake:
+Check that the VPN service is active. After a successful HTTPS request below, `wg show` should list a recent handshake. ICMP echo requests are blocked by the application firewall:
 
 ```sh
-vagrant ssh employee -c 'ping -c 3 10.10.90.1'
+vagrant ssh employee -c 'systemctl is-active wg-quick@wg0'
 vagrant ssh employee -c 'sudo wg show wg0'
 ```
 
@@ -225,7 +223,7 @@ vagrant ssh employee -c 'curl --cacert crimebytelab-infra-ca.crt https://ui.crim
 
 If the server does not answer, read its log with `vagrant ssh employee-ui-server -c 'sudo journalctl -u employee-ui-server'`.
 
-## Employee CLI
+### Employee CLI
 
 The commands are `login`, `logout`, `list-cases`, `read-case`, `upload-evidence`, `download-evidence` and `check-evidence`, plus these for managers: `create-case` (the Case Manager issues the case number), `assign-case`, `remove-case-access`, `list-accounts` (with the serials of each user's certificates, which `revoke-certificate` asks for), `audit-log` (the latest audit entries, and whether the log's hash chain is intact), `disable-account`, `enable-account` and `revoke-certificate`. The manager commands are checked by the CLI and again by the UI server and the Case Manager or Auth server. A manager's `read-case` also shows who has, or had, access to the case. The remaining commands are `health`, `no-cert-test` (shows that the server refuses a client without a certificate), `help` (lists the commands by purpose) and `exit`. The Auth server checks the password and issues the tokens; the Case Manager implements the case commands. The Employee needs Java 21, which `make deps` (Setup, step 2) already installed.
 
@@ -266,7 +264,7 @@ To have the CLI open by itself whenever you log in to the Employee, run this onc
 vagrant ssh employee -c 'bash /mnt/crimebytelab-config/cli.sh --install'
 ```
 
-## Local test without VMs
+### Local test without VMs
 
 Runs the Employee CLI and the servers on the host. The Case Manager needs the PostgreSQL server programs (`sudo apt install postgresql`, or set `PGBIN`), and keeps its database and the encrypted evidence in `target/local/`. It uses mutual TLS, but not WireGuard or the firewalls.
 
@@ -282,7 +280,7 @@ The access tokens are real JWTs, signed by the Auth server and verified by the C
 
 Log in as `bob` (manager) or `charlie` (examiner), password `test`. The accounts are in the Auth server's code ([UserStore.java](apps/auth-server/src/main/java/pt/tecnico/sirs/authserver/UserStore.java)), with only bcrypt hashes of the passwords. The database starts empty: as `bob`, use `create-case`, then `assign-case` with Charlie's user id, `33333333-3333-4333-8333-333333333333`. `mvn clean` deletes the local data.
 
-## Key Vault
+### Key Vault
 
 The [Key Vault](apps/key-vault/README.md) encrypts the data keys of the cases. See its README for the requests.
 

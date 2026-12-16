@@ -100,3 +100,5 @@ login is refused, and the refusal survives a restart of Auth and the Case Manage
 These checks were performed manually; `tests/integration.sh` still starts a local stack and does not automate VM
 provisioning or the network matrix. See [the validation record and remaining scenarios](../docs/NETWORK_CONSIDERATIONS.md#current-validation)
 for results and limits.
+
+Recovery and IPv6 checks on 16 December were repeated after upgrading all five Java programs and the database schema to the current source (`55a7a07`; installed artifacts matched the Maven build by SHA-256). They covered dependency outages, SIGKILL/restart of all four Java services, actual database/evidence/key/configuration restore, post-restore login/download/integrity checks, version-aware recomputation of audit hashes, and IPv6 INPUT/OUTPUT/FORWARD traffic with positive controls and DROP counters. See the [detailed procedures, results and limits](../docs/NETWORK_CONSIDERATIONS.md#current-deployment-recovery-and-ipv6-validation-16-december-2026). These VM checks are separate from `tests/integration.sh`; they do not prove full host/cluster disaster recovery or session persistence.
