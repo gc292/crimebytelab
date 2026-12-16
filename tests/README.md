@@ -13,7 +13,7 @@ local test database, set `PGBIN` to the `bin` folder of a full PostgreSQL instal
 | Level | What it is | Runs on | Size |
 | --- | --- | --- | --- |
 | Unit tests | JUnit, one class under test | this machine | 27 tests |
-| End-to-end | the real CLI against the real servers and a real PostgreSQL | this machine, no VMs | 76 checks |
+| End-to-end | the real CLI against the real servers and a real PostgreSQL | this machine, no VMs | 80 checks |
 | VM checks | the same programs on the seven VMs, over WireGuard and the firewalls | the VMs, by hand | see the end |
 
 ## Unit tests (JUnit, `mvn test`)
@@ -44,7 +44,7 @@ in with are written to the state file and come back after a reload (a restart).
 
 It starts PostgreSQL and the four servers (`infra/scripts/run-local.sh --serve`, with the login rate limit raised) and
 drives the Employee CLI as bob (manager) and charlie (examiner). Each run creates its own cases, so it can be repeated.
-The 76 checks are in these groups:
+The 80 checks are in these groups:
 
 - **Login.** bob logs in as a manager; a wrong password is refused.
 - **Case numbers.** The server issues the number (`CBL-<year>-<n>`) and two cases never get the same one.
@@ -66,6 +66,7 @@ The 76 checks are in these groups:
   names bob (403); the same request sent again, a replay (409); bob's signed request sent by charlie (403); charlie,
   signed correctly but not assigned (403); no token (401); a revoked certificate (403), accepted again once it is off
   the list. `check-evidence` needs no signature.
+- **Login replay.** A signed login built by hand and sent straight to Auth, as a compromised UI server could, is accepted once; sent again it is refused (401, with the same message as any failed login).
 - **Accounts and the TLS check.** `list-accounts` lists charlie with the serial of his certificate (compared with the
   one OpenSSL reads from the certificate file), says whether accounts are disabled, and shows no password hashes; an
   examiner is refused. `no-cert-test` reports the connection with the certificate served and the one without refused.

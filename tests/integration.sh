@@ -285,6 +285,25 @@ psql_ "delete from revoked_certs where serial='$serial'" >/dev/null
 post 200 "after it is removed from the list" "$T_BOB" /cases/download "$(download_body "$(statement "$EV" $BOB "$(now)")" $BOB)"
 post 200 "check-evidence needs no signature" "$T_BOB" /cases/check "{\"caseId\":\"$CASE\",\"evidenceId\":\"$EV\"}"
 
+echo "== replaying a login (sent straight to Auth, as a compromised UI server could)"
+# auth <path> <json>: a request to the Auth server with the UI server's certificate; prints the status
+auth() {
+    curl -s -o "$work/auth.out" -w '%{http_code}' --cert pki/vms/employee-ui-server/cert.pem \
+        --key pki/vms/employee-ui-server/key.pem --cacert pki/infra-ca/cert.pem \
+        -H 'Content-Type: application/json' -d "$2" "https://127.0.0.1:9444$1"
+}
+equals "Auth gives a login challenge" "$(auth /challenge '{"username":"bob"}')" 200
+nonce=$(sed -n 's/.*"serverNonce":"\([0-9a-f]*\)".*/\1/p' "$work/auth.out")
+printf 'CBL-SIGNED-ACTION-1\naction=login\nserver=auth-server\nserver_nonce=%s\nsigner=%s\ntime=%s' \
+    "$nonce" "$BOB" "$(now)" >"$work/login.stmt"
+login_body=$(printf '{"username":"bob","password":"test","serverNonce":"%s","statement":"%s","signature":"%s","certificate":"%s"}' \
+    "$nonce" "$(b64 <"$work/login.stmt")" \
+    "$(openssl dgst -sha256 -sign "pki/employees/$BOB/key.pem" "$work/login.stmt" | b64)" \
+    "$(openssl x509 -in "pki/employees/$BOB/cert.pem" -outform DER | b64)")
+equals "a signed login built by hand is accepted" "$(auth /login "$login_body")" 200
+equals "the same login sent again is refused (replay)" "$(auth /login "$login_body")" 401
+check "and gets the same answer as any failed login" "$(cat "$work/auth.out")" '"login failed"'
+
 echo "== accounts and the TLS check"
 out=$(cli bob list-accounts)
 check "a manager lists the accounts" "$out" 'charlie    examiner'
