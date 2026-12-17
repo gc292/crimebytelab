@@ -93,6 +93,10 @@ public class EmployeeCliApp {
             case "" -> {
             }
             case "help" -> help();
+            case "clear" -> {
+                System.out.print("\033[2J\033[H");
+                System.out.flush();
+            }
             case "health" -> print(client().get("/health"));
             case "no-cert-test" -> client().tryWithoutCertificate();
             case "login" -> login();
@@ -162,6 +166,7 @@ public class EmployeeCliApp {
             Diagnostics
               health               check the connection to the server
               no-cert-test         show that the server refuses a client without certificate
+              clear                clear the terminal screen
               help                 show this list"""
         );
     }
