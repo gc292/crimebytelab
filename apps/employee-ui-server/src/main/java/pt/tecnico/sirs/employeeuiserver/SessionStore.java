@@ -56,7 +56,15 @@ final class SessionStore {
 
     private final Map<String, Session> sessions = new ConcurrentHashMap<>();
     private final SecureRandom random = new SecureRandom();
-    private final Clock clock = Clock.systemUTC();
+    private final Clock clock;
+
+    SessionStore() {
+        this(Clock.systemUTC());
+    }
+
+    SessionStore(Clock clock) {
+        this.clock = clock;
+    }
 
     /** Always generates a new id: a value chosen or already held by the client is never reused. */
     String create(

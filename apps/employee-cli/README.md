@@ -70,7 +70,7 @@ The login, `assign-case`, `remove-case-access`, `upload-evidence`, `download-evi
 
 The request carries, besides its fields, `statement`, `signature` and `certificate` (base64). The key must belong to the logged-in user, or the CLI refuses to sign. The statement format and the checks are in [the design](../../docs/DESIGN.md#7-authorisation-audit-evidence).
 
-## Current limitations
+## Limitations
 
 - Evidence over `MAX_UPLOAD_MB` (default 32 MB, set on the servers) is refused. An upload may take up to 5 minutes before the CLI gives up.
 - The Case Manager cannot check that an assigned user id exists, because accounts are in the Auth server.

@@ -49,13 +49,4 @@ if ! awk '
 fi
 chmod 600 "$tls_dir/employee.key"
 
-# Refresh the import bundle after certificate renewal.
-if [[ ! -s "$tls_dir/employee.p12" || "$tls_dir/employee.crt" -nt "$tls_dir/employee.p12" ]]; then
-    sudo -u "$SUDO_USER" bash -c '
-        umask 077
-        openssl pkcs12 -export -inkey "$1/employee.key" \
-            -in "$1/employee.crt" -name "CrimeByteLab Employee" \
-            -out "$1/employee.p12"
-    ' bash "$tls_dir"
-fi
-printf 'Client HTTPS credentials prepared. Import %s and %s/employee.p12 in Firefox.\n' "$ca_file" "$tls_dir"
+printf 'Client HTTPS certificates verified; ui.crimebytelab.test is configured.\n'

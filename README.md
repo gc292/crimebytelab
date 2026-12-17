@@ -51,20 +51,20 @@ sudo apt update && sudo apt install vagrant ansible
 | `case-manager-database` | cases `10.10.50.22`                                          |
 | `key-vault`             | cases `10.10.50.32`                                          |
 
-All four application networks use /24. The Employee UI VM will terminate the VPN and run the Java server over the tunnel. The Employee workstation is the only VM planned to run a graphical desktop.
+All four application networks use /24. The Employee UI VM terminates the VPN and runs the Java server over the tunnel. The Employee workstation is the only VM with a graphical desktop.
 See the [network considerations](docs/NETWORK_CONSIDERATIONS.md) and [deployment notes](infra/README.md).
 
-### Current state
+### Validation
 
-The Java CLI was tested from the Employee VM through WireGuard and the Java UI, Auth and Case Manager services, with PostgreSQL/TLS and the Java Key Vault on their own VMs. Login, case creation, signed upload/download and integrity checks succeeded. An examiner was refused before assignment and could download the same evidence after assignment. Application-interface firewalls are configured; management-network restrictions remain pending. See the [communication matrix and validation limits](docs/NETWORK_CONSIDERATIONS.md#communication-matrix), including the bounded JWT issued-at clock tolerance and the remaining management-network restrictions.
+The Employee CLI connects through WireGuard and mTLS. The VM tests cover login, case creation, signed uploads and downloads, integrity checks and access before and after assignment. See the [communication matrix](docs/NETWORK_CONSIDERATIONS.md#communication-matrix).
 
 Account disabling and certificate revocation were also tested end to end on the VMs: a disabled account or a revoked certificate ends the user's open sessions at once, a new login is refused, the refusal survives a restart of the Auth server, and a reissued certificate works. `list-accounts`, `audit-log` and the assignees shown by `read-case` were checked there as well.
 
-The VMs now run the current Java build. Dependency outages, Java process crashes, logical database and evidence/key restoration, and IPv6 application-interface filtering were validated; see the [detailed results](docs/NETWORK_CONSIDERATIONS.md#current-deployment-recovery-and-ipv6-validation-16-december-2026). Refresh-token reuse, the full session lifecycle and recovery on another host/new database cluster remain unvalidated. The deployment was rebuilt from scratch on clean VMs twice by running these steps from a script; following this README by hand on clean machines is still to be done.
+The [recovery and IPv6 checks](docs/NETWORK_CONSIDERATIONS.md#deployment-recovery-and-ipv6-validation) cover service outages, crashes, data restoration and network filtering. The [authentication and upload tests](docs/NETWORK_CONSIDERATIONS.md#authentication-sessions-and-upload-boundaries) cover token renewal, session expiry, login limits, WireGuard peer removal and HTTP 413 responses for oversized uploads.
 
 ### Setup
 
-The commands below are setup building blocks; they do not yet reproduce the complete manually validated seven-VM deployment automatically. See [deployment notes](infra/README.md) and the remaining clean-deployment validation.
+The sequence below was validated on seven fresh Ubuntu VMs with libvirt. Run the steps in order, then continue with Run and Employee CLI. The Employee Java-store commands ask for a password. See the [installation results](docs/NETWORK_CONSIDERATIONS.md#clean-readme-installation) and [deployment notes](infra/README.md).
 
 #### Where each command runs
 
@@ -90,7 +90,7 @@ Only these scripts run inside the VMs:
 | `network.sh`              | `employee-ui-server`, `auth-server`, `case-manager-server`                                                      | after every boot               |
 | `wireguard.sh`            | `employee`, `employee-ui-server`                                                                                | once, the VPN starts again at boot |
 | `deploy.sh`               | `auth-server`, `case-manager-server`, `key-vault`                                                               | once, and after each new JAR   |
-| `https.sh`                | `employee-ui-server` (installs the server), `employee` (prepares the browser credentials)                       | once, and after each new JAR or certificate |
+| `https.sh`                | `employee-ui-server` (installs the server), `employee` (checks HTTPS credentials and configures the UI hostname)                       | once, and after each new JAR or certificate |
 | `firewall.sh`             | all VMs except `employee`                                                                                       | once, the rules survive reboots |
 | `cli.sh`                  | `employee`                                                                                                      | each time you use the CLI      |
 
@@ -192,12 +192,10 @@ Type these on the host too. Each script runs inside the VM named in the command.
     vagrant ssh employee-ui-server -c 'sudo bash /mnt/crimebytelab-config/firewall.sh'
     ```
 
-6. Prepare the Employee's browser credentials. Log in first and run the script inside the Employee VM, because it asks for a password to protect the `.p12` file:
+6. Check the Employee's HTTPS credentials and configure `ui.crimebytelab.test` in its hosts file. The application uses the CLI; Firefox is not required or installed:
 
     ```sh
-    vagrant ssh employee
-    sudo bash /mnt/crimebytelab-config/https.sh
-    exit
+    vagrant ssh employee -c 'sudo bash /mnt/crimebytelab-config/https.sh'
     ```
 
 ### Connection checks
@@ -286,7 +284,7 @@ The [Key Vault](apps/key-vault/README.md) encrypts the data keys of the cases. S
 
 ## Demonstration
 
-_(Describe steps to show the project in action and highlight the security mechanisms.)_
+Create a case as a manager and upload a file. As an examiner, request the file before assignment (HTTP 403). Assign the examiner as the manager, then repeat the download as the examiner and run `check-evidence`. Use `audit-log` as the manager to verify the recorded actions.
 
 ## Additional Information
 
@@ -297,8 +295,6 @@ This project uses [SemVer](http://semver.org/) for versioning.
 ### License
 
 This project is licensed under the MIT License - see the [LICENSE.txt](LICENSE.txt) for details.
-
-_(switch to another license, or no license, as you see fit)_
 
 ---
 

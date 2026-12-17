@@ -31,12 +31,11 @@
         DEBIAN_FRONTEND: noninteractive
       when: inventory_hostname in packages
 
-    - name: Install the Employee desktop and browser
+    - name: Install the Employee desktop
       ansible.builtin.apt:
         name:
           - xorg
           - xfce4
           - lightdm
           - lightdm-gtk-greeter
-          - firefox
       when: inventory_hostname == 'employee'

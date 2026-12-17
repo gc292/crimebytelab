@@ -28,9 +28,9 @@ curl --cacert pki/infra-ca/cert.pem --cert pki/vms/case-manager-server/cert.pem 
   -H 'Content-Type: application/json' -d "{\"dek\": \"$(openssl rand -base64 32)\"}" https://localhost:9446/wrap
 ```
 
-## Current limitations
+## Limitations
 
-- The Case Manager calls the vault to wrap and unwrap case keys. This integration is implemented; the real Java CLI upload/download flow has now exercised it across the VMs.
+- The Case Manager calls the vault to wrap and unwrap case keys.
 - A wrapped key is not tied to a case, so it unwraps whatever case it is stored in.
 - The KEK is a file on disk, is created on the host before being copied, and there is no rotation.
-- `infra/servers.yml` prepares `BIND=10.10.50.32` and `PORT=443`, but does not install the service. A non-root systemd unit is provided in `infra/config/key-vault/systemd/key-vault.service` and was manually installed for VM validation.
+- `infra/servers.yml` prepares `BIND=10.10.50.32` and `PORT=443`, but does not install the service. A non-root systemd unit is provided in `infra/config/key-vault/systemd/key-vault.service`.

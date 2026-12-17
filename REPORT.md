@@ -173,7 +173,7 @@ On disk:  IV (12 bytes) || AES-256-GCM(case key, extra data) || tag (16 bytes)
 
 ### 2.5. Demonstration Tests (D5)
 
-`tests/run.sh` runs the 27 unit tests and local end-to-end script. Separate VPN-based VM checks and build hashes are documented in [the validation record](docs/NETWORK_CONSIDERATIONS.md#current-deployment-recovery-and-ipv6-validation-16-december-2026).
+`tests/run.sh` runs the 41 unit tests and local end-to-end script. Separate VPN-based VM checks and build hashes are documented in [the validation record](docs/NETWORK_CONSIDERATIONS.md#deployment-recovery-and-ipv6-validation).
 
 | Mechanism | Procedure | Expected and observed result |
 | -------------- | -------------------------------------------------- | ------------------------------------ |
@@ -185,7 +185,7 @@ On disk:  IV (12 bytes) || AES-256-GCM(case key, extra data) || tag (16 bytes)
 | Revocation | disable an account and revoke a personal signing certificate during an open session; restart Auth | session ends (401), logins refused, kept after restart |
 | Audit log | `audit-log` + SQL | case operations/refusals recorded; links and row hashes verified |
 
-Current-build VM checks covered dependency outages (502/500), systemd recovery from Java crashes, DB/firewall reboots, IPv6 DROP counters and backup/restore. Restored data/key fingerprints, signed downloads, integrity and audit checks passed. These checks used the existing cluster; full reconstruction on another host remains untested.
+VM checks covered dependency outages (502/500), systemd recovery from Java crashes, DB/firewall reboots, IPv6 DROP counters and backup/restore. Restored data/key fingerprints, signed downloads, integrity and audit checks passed. These checks used the existing cluster.
 
 ## 3. Discussion
 
@@ -193,7 +193,7 @@ Current-build VM checks covered dependency outages (502/500), systemd recovery f
 
 **Simplifications.** Some parts were simplified because this is a prototype without the infrastructure of a real laboratory. The Key Vault is a small service standing in for a real key-management product, with its key-encryption key in a file. The two demonstration accounts are written in the Auth server, and the employees' signing keys are generated on the administrator's machine instead of on their own devices or smart cards. We assume the original evidence sits on write-once storage: the prototype detects a changed file but does not prevent the change. The external entities (UNIC, PGJ and TJN), case reports and the containment of malware in the analysis environment were outside the prototype's focus.
 
-**Limits.** Some weaknesses remain. The audit log's hash chain has no key, so a database superuser could rewrite it consistently; signing the latest hash periodically, or copying it to another machine, would close this. Signing certificates are accepted on the Employee CA's word alone, without a list of each employee's enrolled certificate, so a compromised CA could issue a certificate that would be trusted. One manager holds every administrative power, with no second person needed to approve. Each service runs as a single instance, so a crash interrupts it until systemd restarts it, and the machines rely on the hypervisor to keep their clocks in step, which the token and signature checks depend on.
+**Limits.** The audit log's hash chain has no key, so a database superuser could rewrite it consistently; signing the latest hash periodically, or copying it to another machine, would close this. Signing certificates are accepted on the Employee CA's word alone, without a list of each employee's enrolled certificate, so a compromised CA could issue a certificate that would be trusted. One manager holds every administrative power, with no second person needed to approve. Each service runs as a single instance, so a crash interrupts it until systemd restarts it, and the machines rely on the hypervisor to keep their clocks in step, which the token and signature checks depend on.
 
 ---
 

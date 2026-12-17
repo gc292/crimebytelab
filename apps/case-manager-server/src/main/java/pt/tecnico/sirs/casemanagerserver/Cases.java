@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.javalin.config.JavalinConfig;
 import io.javalin.http.Context;
+import jakarta.servlet.ServletException;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -149,7 +150,18 @@ final class Cases {
             var call = new Call(ctx, token.get(), operation);
             try {
                 command.run(call);
-            } catch (Refused e) {
+            } catch (Exception failure) {
+                Refused e;
+                if (failure instanceof Refused refused) {
+                    e = refused;
+                } else if (
+                    operation.equals("upload_evidence") &&
+                    oversizedMultipart(failure)
+                ) {
+                    e = new Refused(413, "the evidence upload is too large");
+                } else {
+                    throw failure;
+                }
                 Debug.log(
                     "case-manager-server",
                     operation + " REFUSED: " + e.getMessage()
@@ -161,6 +173,24 @@ final class Cases {
                 ctx.status(e.status).json(Map.of("error", e.getMessage()));
             }
         });
+    }
+
+    /** Jetty wraps multipart size limits in a ServletException, not an HTTP 413. */
+    static boolean oversizedMultipart(Exception failure) {
+        if (!(failure instanceof ServletException)) {
+            return false;
+        }
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (
+                cause instanceof IllegalStateException &&
+                cause.getMessage() != null &&
+                (cause.getMessage().startsWith("max file size exceeded:") ||
+                    cause.getMessage().startsWith("max length exceeded:"))
+            ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private byte[] wrapKey(byte[] key) {

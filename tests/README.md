@@ -12,7 +12,7 @@ local test database, set `PGBIN` to the `bin` folder of a full PostgreSQL instal
 
 | Level | What it is | Runs on | Size |
 | --- | --- | --- | --- |
-| Unit tests | JUnit, one class under test | this machine | 27 tests |
+| Unit tests | JUnit, one class under test | this machine | 41 tests |
 | End-to-end | the real CLI against the real servers and a real PostgreSQL | this machine, no VMs | 80 checks |
 | VM checks | the same programs on the seven VMs, over WireGuard and the firewalls | the VMs, by hand | see the end |
 
@@ -35,7 +35,18 @@ case, read with the wrong key, or truncated is detected when read.
 the issuer's clock is up to two seconds ahead, refuses a larger skew, never extends the expiry, refuses a future
 `nbf`, still checks signature, issuer and audience, and refuses missing claims and malformed headers.
 
-**`RefreshTokensTest`** (Auth, 1 test): revoking a certificate ends the logins made with that certificate and no others.
+**`RefreshTokensTest`** (Auth, 4 tests): certificate revocation, rotation, replay of an old token revoking its whole
+family without affecting another login, logout, and the absolute expiry boundary without extending it on rotation.
+
+**`SessionStoreTest`** (UI, 6 tests): idle expiry at 15 minutes, activity without extending the eight-hour absolute
+limit, logout/cookie invalidation, renewal at five seconds remaining, refusal ending the session, and concurrent
+requests sharing one refresh. A controlled clock tests the boundaries without changing machine clocks.
+
+**`RateLimiterTest`** (UI, 1 test): ten attempts per address, refusal of the next, independent addresses and recovery
+exactly at the one-minute boundary.
+
+**`UploadLimitTest`** (Case Manager, 4 tests): recognises Jetty's wrapped per-file and total-request size
+exceptions, while leaving malformed multipart and unrelated application exceptions unchanged.
 
 **`AuthStateTest`** (Auth, 1 test): disabled accounts, revoked certificates and the certificate serials each user logged
 in with are written to the state file and come back after a reload (a restart).
@@ -74,31 +85,54 @@ The 80 checks are in these groups:
   case; an examiner is refused; it reports its hash chain intact; and a direct query checks that every row carries
   the hash of the row before it.
 
-## What the local tests do not cover
+## What the local end-to-end test does not cover
 
 - **The login rate limit.** The end-to-end test raises it, since it logs in many times a minute.
 - **Disabling an account and revoking a certificate through Auth.** They change Auth's state file, which survives
   restarts, so a local test would leave the demonstration users locked out. The Case Manager's own revocation list is
   tested here (the revoked certificate in the raw HTTP group); the rest was checked on the VMs.
-- **Refresh-token reuse** and the full session lifecycle (idle and absolute expiry).
 - **A caller that is not the UI server reaching the Auth server.** (The Case Manager's version of this is tested.)
 - **WireGuard, the firewalls and routes**, which exist only on the VMs.
-- **Very large uploads** (`MAX_UPLOAD_MB`) and other load.
+- **Very large uploads** at the default 32 MiB limit and sustained load. The VM boundary checks used a temporary 1 MiB limit.
 - **Rewriting the audit chain** as a database superuser.
 
 ## VM checks (by hand)
 
 The Java CLI was exercised from the Employee VM over WireGuard and mTLS with the real UI, Auth, Case Manager, Key Vault
 and PostgreSQL services on their own VMs. The checked workflow covers login, case creation, signed evidence
-upload/download, byte equality, integrity checking, and examiner access before and after assignment. The JWT fix also
-passed five immediate login/list/logout cycles and explicit negative-token checks on the VMs.
+upload/download, byte equality, integrity checking, and examiner access before and after assignment. Five consecutive login/list/logout
+cycles passed, and the services rejected invalid tokens.
 
 Disabling an account and revoking a certificate were checked end to end on the VMs (open sessions end at once, a new
 login is refused, and the refusal survives a restart of Auth and the Case Manager); so were `list-accounts`,
 `audit-log` and the assignees in `read-case`.
 
-These checks were performed manually; `tests/integration.sh` still starts a local stack and does not automate VM
-provisioning or the network matrix. See [the validation record and remaining scenarios](../docs/NETWORK_CONSIDERATIONS.md#current-validation)
+These checks were performed manually; `tests/integration.sh` starts a local stack and does not automate VM
+provisioning or the network matrix. See [the validation record](../docs/NETWORK_CONSIDERATIONS.md#vm-validation)
 for results and limits.
 
-Recovery and IPv6 checks on 16 December were repeated after upgrading all five Java programs and the database schema to the current source (`55a7a07`; installed artifacts matched the Maven build by SHA-256). They covered dependency outages, SIGKILL/restart of all four Java services, actual database/evidence/key/configuration restore, post-restore login/download/integrity checks, version-aware recomputation of audit hashes, and IPv6 INPUT/OUTPUT/FORWARD traffic with positive controls and DROP counters. See the [detailed procedures, results and limits](../docs/NETWORK_CONSIDERATIONS.md#current-deployment-recovery-and-ipv6-validation-16-december-2026). These VM checks are separate from `tests/integration.sh`; they do not prove full host/cluster disaster recovery or session persistence.
+Recovery and IPv6 checks covered dependency outages, SIGKILL/restart of all four Java services, actual database/evidence/key/configuration restore, post-restore login/download/integrity checks, version-aware recomputation of audit hashes, and IPv6 INPUT/OUTPUT/FORWARD traffic with positive controls and DROP counters. See the [detailed procedures, results and limits](../docs/NETWORK_CONSIDERATIONS.md#deployment-recovery-and-ipv6-validation). These VM checks are separate from `tests/integration.sh`; they do not prove full host/cluster disaster recovery or session persistence.
+
+### Additional authentication and boundary checks
+
+VM checks covered the Auth caller's certificate identity, refresh-token reuse and
+family invalidation, logout/old cookies, transparent UI renewal after a temporary 15-second access-token lifetime,
+and the real ten-per-minute login limit and its recovery. Idle/absolute expiry are unit tests, not eight-hour VM
+runs. Removing the Employee WireGuard peer blocked a fresh HTTPS connection; restoring it restored access.
+
+Upload tests used a temporary 1 MiB limit on UI and Case Manager. Empty files and files of 1 MiB minus one byte and
+exactly 1 MiB were accepted and passed integrity checks. For a file one byte over the limit,
+the server returned **413**, and a request over the total body limit also returned 413. Neither left an
+evidence row or stored file. Boundary, hash and concurrency checks passed. Four regression
+tests cover multipart size errors.
+See the [validation record](../docs/NETWORK_CONSIDERATIONS.md#authentication-sessions-and-upload-boundaries)
+for the results and limits. These manual VM checks are not part of `tests/run.sh`.
+
+### Fresh README installation
+
+The README's Installation, Run and Employee CLI commands passed on seven fresh libvirt VMs with independent PKI.
+The clean build passed 41 unit tests. HTTPS with/without a client certificate behaved as expected, and the Employee
+CLI completed case creation, signed upload, assignment, examiner download, byte equality, integrity and audit checks.
+Charlie was refused before assignment and accepted afterwards. Firefox was absent. See the
+[scope and results](../docs/NETWORK_CONSIDERATIONS.md#clean-readme-installation).
+The installation used the host toolchain and cached base box.

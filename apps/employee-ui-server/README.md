@@ -54,7 +54,7 @@ They are kept in memory for now, so a restart logs everyone out.
 | `AUTH_URL`           | `https://10.10.40.11:443` |
 | `CASES_URL`          | `https://10.10.50.12:443` |
 
-## Current limitations
+## Limitations
 
 - The rate limit counters are kept in memory, so a restart clears them.
 - The server does not serve a web page; employees use the CLI.
