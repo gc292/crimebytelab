@@ -144,9 +144,13 @@ The key-encryption key and the record HMAC key are described in section 2.4. The
 **Case creation.** The Case Manager generates the DEK and stores only its wrapped form in PostgreSQL. Upload and download first get the DEK back from the Vault (CM -> KV : {DEK}KEK, KV -> CM : DEK).
 
 ```
-Create:   CM -> KV : DEK;  KV -> CM : {DEK}KEK;  CM -> DB : {DEK}KEK
-Upload:   Bob -> CM : F;   CM -> FS : IV, {F}DEK
-Download: FS -> CM : IV, {F}DEK;  CM -> Bob : F
+Create:   CM -> KV : DEK;  KV : encrypts DEK with KEK;
+          KV -> CM : {DEK}KEK;  CM -> DB : {DEK}KEK
+Upload:   Bob -> CM : F;  CM -> KV : {DEK}KEK;
+          KV : decrypts {DEK}KEK with KEK;  KV -> CM : DEK;
+          CM -> FS : IV, {F}DEK
+Download: CM -> KV : {DEK}KEK;  KV : decrypts {DEK}KEK with KEK;
+          KV -> CM : DEK;  FS -> CM : IV, {F}DEK;  CM -> Bob : F
 ```
 
 **Upload.** Bob uploads the 18 bytes of `mock_evidence.txt`. His CLI signs these UTF-8 bytes with SHA256withRSA (LF separators, no final newline).

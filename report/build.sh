@@ -13,10 +13,11 @@ python3 - ../REPORT.md build/body.md <<'PY'
 import re, sys
 text = open(sys.argv[1], encoding="utf-8").read()
 body = text[text.index("## 1. Design"):text.index("**END OF REPORT**")]
-# Start the main parts on separate pages so their page limits can be checked.
-body = re.sub(r"(?m)^((?:## [23]\.) .*)$", lambda m: "```{=latex}\n\\clearpage\n```\n\n" + m.group(1), body)
+# Start the Prototype part on a new page so its page limit can be checked; the Discussion follows it directly.
+body = re.sub(r"(?m)^((?:## 2\.) .*)$", lambda m: "```{=latex}\n\\clearpage\n```\n\n" + m.group(1), body)
 body = re.sub(r"(?m)^_\(.*?\)_\\?\s*$\n?", "", body)          # template instruction lines
-body = re.sub(r"(?m)^\.\.\.\s*$\n?", "", body)                 # template placeholders
+body = re.sub(r"(?m)^\.\.\.\s*$\n?", "", body)
+body = re.sub(r"(?m)^\[XML file\]\([^)]*\)\s*$\n?", "", body)  # draw.io source links: useful on GitHub, not in the PDF                 # template placeholders
 body = re.sub(r"(?m)^(#{2,3}) \d+(\.\d+)*\. ", r"\1 ", body)   # LaTeX numbers the sections itself
 body = re.sub(r"(?m)^---\s*$", "", body)                       # horizontal rules between parts
 open(sys.argv[2], "w", encoding="utf-8").write(body)
