@@ -171,6 +171,14 @@ On disk:  IV (12 bytes) || AES-256-GCM(case key, extra data) || tag (16 bytes)
 - One case's key opens only that case. GCM, with the case, the item and the hash as additional data, covers the file, so a file moved elsewhere or with a changed hash fails to decrypt; the HMAC, whose key is outside the database, covers the record (name, size, hash and acquirer).
 - Stealing the storage is not enough: the disk holds ciphertext, the database holds wrapped keys, and the KEK is on a third machine that answers only the Case Manager. An altered wrapped key is refused (`400 cannot unwrap`).
 
+**In production.** The Key Vault would be a **HashiCorp Vault** instance (Transit engine), with its master key in an **HSM**. Instead of "whoever has the file has the key forever", the key can only be used through a controlled, logged interface:
+
+- The KEK is created inside Vault and cannot be exported; the Case Manager can only ask for wrap and unwrap.
+- Storage is sealed at rest, and unsealing needs a quorum of key-holders (e.g. 3 of 5, Shamir's secret sharing), so no single admin can unlock it.
+- Least privilege: the Case Manager authenticates with its TLS certificate, and its policy allows only wrap and unwrap with the `cases` key.
+- Every use of the key is audited, and the Case Manager's access can be cut off at once.
+- KEK rotation by versions, with `rewrap` moving stored DEKs to the new version without exposing them.
+
 ### 2.5. Demonstration Tests (D5)
 
 `tests/run.sh` runs the 41 unit tests and local end-to-end script. Separate VPN-based VM checks and build hashes are documented in [the validation record](docs/NETWORK_CONSIDERATIONS.md#deployment-recovery-and-ipv6-validation).
@@ -191,7 +199,13 @@ VM checks covered dependency outages (502/500), systemd recovery from Java crash
 
 **What the prototype achieves.** The evidence is encrypted at rest under one key per case, and those keys are stored only wrapped by a key-encryption key on a separate machine, so a copy of the disk, the database or a backup reveals no evidence content (case titles and file names are stored in clear), and one case's key opens no other case. Every read of an item re-checks its encryption tag, its hash, its size and the HMAC of its record, so a changed or moved file or a changed record is detected and never handed out. Access follows least privilege: examiners reach only the cases they are assigned to, and the check is made in the database on every request. Every request is authenticated three times, by the VPN (the device), mutual TLS (the program) and the login (the person), and every action that changes something is signed with the employee's own key, which gives non-repudiation and means a stolen session can read but cannot act. Every request with a valid token, refusals included, is written to an append-only, hash-chained audit log, with signed actions and custody events kept as proof.
 
-**Simplifications.** Some parts were simplified because this is a prototype without the infrastructure of a real laboratory. The Key Vault is a small service standing in for a real key-management product, with its key-encryption key in a file. The two demonstration accounts are written in the Auth server, and the employees' signing keys are generated on the administrator's machine instead of on their own devices or smart cards. We assume the original evidence sits on write-once storage: the prototype detects a changed file but does not prevent the change. The external entities (UNIC, PGJ and TJN), case reports and the containment of malware in the analysis environment were outside the prototype's focus.
+**Simplifications.** Because of limited time and resources, and because this is a prototype without the infrastructure of a real laboratory, some parts were simplified:
+
+- The Key Vault is a small service standing in for a real key-management product, with its key-encryption key in a file.
+- The UI server and the Auth server have no databases of their own: the Session Store and the Corporate database of the initial design were dropped, and their data is kept inside the applications themselves (sessions in the UI server's memory; accounts, disabled accounts and revoked certificates in the Auth server's memory and a small file).
+- The VPN (WireGuard) keys are not negotiated: we assume each machine already holds its own key pair and its peers' public keys.
+- The employees' signing keys are generated on the administrator's machine instead of on their own devices or smart cards.
+- We assume the original evidence sits on write-once storage: the prototype detects a changed file but does not prevent the change.
 
 **Limits.** The audit log's hash chain has no key, so a database superuser could rewrite it consistently; signing the latest hash periodically, or copying it to another machine, would close this. Signing certificates are accepted on the Employee CA's word alone, without a list of each employee's enrolled certificate, so a compromised CA could issue a certificate that would be trusted. One manager holds every administrative power, with no second person needed to approve. Each service runs as a single instance, so a crash interrupts it until systemd restarts it, and the machines rely on the hypervisor to keep their clocks in step, which the token and signature checks depend on.
 
