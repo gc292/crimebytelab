@@ -141,45 +141,19 @@ The key-encryption key and the record HMAC key are described in section 2.4. The
 
 **Problem and trust.** Evidence must remain confidential if the file store or database is copied. Each case has an independent AES-256 data key (DEK). The Employee and UI handle plaintext over mTLS. Only the Case Manager can call the Key Vault. Both process plaintext DEKs. The host generates the Vault's AES-256 wrapping key (KEK) and the Case Manager's separate record HMAC key. Section 2.3 describes authentication keys.
 
-**Case creation.** The Case Manager generates the DEK and stores only its wrapped form in PostgreSQL. These are the complete JSON exchanges with the Vault at creation and on retrieval. The test KEK is the byte sequence 0x00 through 0x1f. AES Key Wrap maps 32 bytes to 40, shown in Base64.
+**Case creation.** The Case Manager generates the DEK and stores only its wrapped form in PostgreSQL. Upload and download first get the DEK back from the Vault (CM -> KV : {DEK}KEK, KV -> CM : DEK).
 
 ```
-POST /wrap
-{"dek":"ABEiM0RVZneImaq7zN3u/xAREhMUFRYXGBkaGxwdHh8="}
-200 OK
-{"wrappedDek":"0Rlso9bYSQ90Kz/utDz5akURwhh70Lm3cBZjsbbJ4nW0bgOuK5EcDg=="}
-POST /unwrap
-{"wrappedDek":"0Rlso9bYSQ90Kz/utDz5akURwhh70Lm3cBZjsbbJ4nW0bgOuK5EcDg=="}
-200 OK
-{"dek":"ABEiM0RVZneImaq7zN3u/xAREhMUFRYXGBkaGxwdHh8="}
+Create:   CM -> KV : DEK;  KV -> CM : {DEK}KEK;  CM -> DB : {DEK}KEK
+Upload:   Bob -> CM : F;   CM -> FS : IV, {F}DEK
+Download: FS -> CM : IV, {F}DEK;  CM -> Bob : F
 ```
 
 **Upload.** Bob uploads the 18 bytes of `mock_evidence.txt`. His CLI signs these UTF-8 bytes with SHA256withRSA (LF separators, no final newline).
 
-```
-CBL-SIGNED-ACTION-1
-action=evidence_transfer
-case=CBL-2026-0003
-name=mock_evidence.txt
-size=18
-sha256=a0489cd26af2937bbf4c65fa2e93723082521c981ecabcefff7115ca22f3ccc1
-signer=22222222-2222-4222-8222-222222222222
-time=2026-12-17T15:00:00Z
-nonce=f76d84f15c4e4fee9c4625ced3b2997a
-```
-
-The [complete multipart example](resources/evidence-transfer.txt) includes the Base64 statement, signature, signing certificate, file and test issuer. The Case Manager returns HTTP 201 with the following JSON body.
-
-```
-{"caseId":"CBL-2026-0003","sizeBytes":18,
- "evidenceId":"5f16a3ea-14d5-40d3-a2a4-b79458856070"}
-```
-
 **Storage and retrieval.** The Case Manager checks authorisation, signature, size and digest before accepting the upload. It unwraps the DEK for AES-256-GCM. The file contains a 12-byte IV, ciphertext and a 16-byte GCM tag. The authenticated data is the internal case UUID, evidence UUID and SHA-256 hex digest joined by `|` in ASCII. Moving a file between cases or items breaks authentication. The HMAC covers the name, size, hash and acquirer. Filenames and titles remain visible. The Vault rejects altered wrapped keys with HTTP 400.
 
 On signed `evidence_download`, the Case Manager unwraps the DEK and checks the tag, hash, size and HMAC before release. An authenticated `check-evidence` needs no signature and returns no file.
-
-**Production.** HashiCorp Vault Transit with an HSM could restrict the Case Manager to wrapping and unwrapping, audit each operation and rotate the KEK by rewrapping DEKs without exposing them. A quorum of key holders could control unsealing.
 
 ### 2.5. Demonstration Tests (D5)
 
