@@ -69,7 +69,7 @@ The login, `assign-case`, `remove-case-access`, `upload-evidence`, `download-evi
 | `SIGNING_PASSWORD`   | asked for the first time a signature is needed                                                                                                                                       |
 | `SIGNING_DIR`        | for a test on one machine: a folder as in `pki/employees` (one sub-folder per user id, and `names.txt` saying which user name has which id); the key of the user who logs in is used |
 
-The request carries, besides its fields, `statement`, `signature` and `certificate` (base64). The key must belong to the logged-in user, or the CLI refuses to sign. The statement format and the checks are in [the design](../../docs/DESIGN.md#7-authorisation-audit-evidence).
+The request carries, besides its fields, `statement`, `signature` and `certificate` (base64). The key must belong to the logged-in user, or the CLI refuses to sign. See the [signed upload example](../../REPORT.md#24-custom-cryptographic-protocol-d4) and [security checks](../../docs/SECURITY_FEATURES.md).
 
 ## Limitations
 

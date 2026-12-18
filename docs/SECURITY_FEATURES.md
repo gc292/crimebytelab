@@ -1,7 +1,7 @@
 # Security features by step
 
 The security mechanisms active at each step of using CrimeByteLab, from connecting to the system to working on cases, plus the cryptography and key management behind them.
-Details and reasons are in [DESIGN.md](DESIGN.md), [NETWORK_CONSIDERATIONS.md](NETWORK_CONSIDERATIONS.md) and [REPORT.md](../REPORT.md).
+Details and reasons are in [NETWORK_CONSIDERATIONS.md](NETWORK_CONSIDERATIONS.md) and [REPORT.md](../REPORT.md).
 
 ---
 

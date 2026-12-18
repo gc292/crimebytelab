@@ -11,7 +11,7 @@ This README explains how to install, run, and demonstrate the prototype.
 
 - [apps/](apps/) contains the Employee UI, Auth Manager, Case Manager, Key Vault and shared Java code.
 - [infra/](infra/) contains the network topology, Ansible inventory and dependencies, certificate tools and database SQL.
-- [docs/](docs/) contains the design decisions and [network considerations](docs/NETWORK_CONSIDERATIONS.md).
+- [docs/](docs/) contains [security features](docs/SECURITY_FEATURES.md) and [network considerations](docs/NETWORK_CONSIDERATIONS.md).
 - Run Vagrant, Make and Maven from the repository root.
 
 ## Installation
