@@ -45,7 +45,7 @@ Statuses from the Case Manager are passed on unchanged.
 ## Sessions
 
 Sessions expire after 15 minutes without requests or after 8 hours. When the access token is about to expire, the next request first renews it with the refresh token (`POST /refresh` in the Auth server); if that is refused, the session ends.
-They are kept in memory for now, so a restart logs everyone out.
+The UI keeps sessions in memory. Restarting it logs everyone out.
 
 ## Settings
 

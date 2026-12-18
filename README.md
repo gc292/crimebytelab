@@ -223,7 +223,7 @@ If the server does not answer, read its log with `vagrant ssh employee-ui-server
 
 ### Employee CLI
 
-The commands are `login`, `logout`, `list-cases`, `read-case`, `upload-evidence`, `download-evidence` and `check-evidence`, plus these for managers: `create-case` (the Case Manager issues the case number), `assign-case`, `remove-case-access`, `list-accounts` (with the serials of each user's certificates, which `revoke-certificate` asks for), `audit-log` (the latest audit entries, and whether the log's hash chain is intact), `disable-account`, `enable-account` and `revoke-certificate`. The manager commands are checked by the CLI and again by the UI server and the Case Manager or Auth server. A manager's `read-case` also shows who has, or had, access to the case. The remaining commands are `health`, `no-cert-test` (shows that the server refuses a client without a certificate), `help` (lists the commands by purpose) and `exit`. The Auth server checks the password and issues the tokens; the Case Manager implements the case commands. The Employee needs Java 21, which `make deps` (Setup, step 2) already installed.
+The commands are `login`, `logout`, `list-cases`, `read-case`, `upload-evidence`, `download-evidence` and `check-evidence`, plus these for managers: `create-case` (the Case Manager issues the case number), `assign-case`, `remove-case-access`, `list-accounts` (with the serials of each user's certificates, which `revoke-certificate` asks for), `audit-log` (the latest audit entries, and whether the log's hash chain is intact), `disable-account`, `enable-account` and `revoke-certificate`. The manager commands are checked by the CLI and again by the UI server and the Case Manager or Auth server. A manager's `read-case` also shows who has, or had, access to the case. The remaining commands are `health`, `no-cert-test` (shows that the server refuses a client without a certificate), `help` (lists the commands by purpose), `clear` (clears the terminal without ending the session) and `exit`. The Auth server checks the password and issues the tokens; the Case Manager implements the case commands. The Employee needs Java 21, which `make deps` (Setup, step 2) already installed.
 
 Build on the host and copy the program to the Employee. The `appassembler` plug-in writes the `employee-cli` script (and `employee-cli.bat` for Windows):
 
@@ -284,7 +284,33 @@ The [Key Vault](apps/key-vault/README.md) encrypts the data keys of the cases. S
 
 ## Demonstration
 
-Create a case as a manager and upload a file. As an examiner, request the file before assignment (HTTP 403). Assign the examiner as the manager, then repeat the download as the examiner and run `check-evidence`. Use `audit-log` as the manager to verify the recorded actions.
+This demonstration uses the seven VMs and two independent [Employee CLI](#employee-cli) sessions. Bob manages a new case. Charlie tries to read it before and after Bob grants access.
+
+From the repository root on the host, copy the sample evidence to the Employee VM:
+
+```sh
+vagrant upload mock_evidence.txt /home/vagrant/mock_evidence.txt employee
+```
+
+Open two terminals on the Employee VM and run `bash /mnt/crimebytelab-config/cli.sh` in each. Use the first for Bob and the second for Charlie. Enter each command at the `>` prompt, then supply the values below when prompted. Use the IDs returned during this run.
+
+| Step | Terminal | Command | Inputs in order | Expected result |
+|---|---|---|---|---|
+| 1 | Bob | `no-cert-test` | None | The UI answers HTTP 200 with the machine certificate and refuses the TLS handshake without it. |
+| 2 | Bob | `login` | `bob`, demo password | HTTP 200, role `manager`. |
+| 3 | Charlie | `login` | `charlie`, demo password | HTTP 200, role `examiner`. |
+| 4 | Bob | `create-case` | `Data Breach Investigation`, `Lisbon Police` | HTTP 201. Copy the returned `caseId`. |
+| 5 | Bob | `upload-evidence` | Case ID, `/home/vagrant/mock_evidence.txt`, Enter to keep the displayed SHA-256, then `yes` to confirm | Bob's CLI signs the file metadata and digest. The Case Manager encrypts the file and returns HTTP 201. Copy the `evidenceId`. |
+| 6 | Charlie | `read-case` | Case ID | HTTP 403. Charlie is authenticated but has no assignment. |
+| 7 | Bob | `assign-case` | Case ID, `33333333-3333-4333-8333-333333333333` | HTTP 200. Bob signs the assignment to Charlie. |
+| 8 | Charlie | `read-case` | Same case ID | HTTP 200. The evidence is visible in the same session. |
+| 9 | Charlie | `download-evidence` | Case ID, evidence ID, `/home/vagrant/recovered.txt` | The CLI checks the downloaded file's size and SHA-256 against the case record before saving it. |
+
+Use a **new destination filename** for each download. If the file already exists, the CLI stops before sending the request.
+
+**Network view.** The Internal Firewall's `eth1` interface carries the UI's TLS connections to Auth and the Case Manager on TCP 443. The certificate test ends at the UI, so it generates no traffic on this interface. A new connection shows the TLS handshake. Requests over an existing connection may show only encrypted application data.
+
+**Additional checks.** Charlie can run `check-evidence` with the case ID and evidence ID to verify the stored file (`"ok":true`). Bob can run `audit-log`, enter `5` and the case ID, and inspect the latest entries. The CLI should report `hash chain of the audit log: intact`.
 
 ## Additional Information
 

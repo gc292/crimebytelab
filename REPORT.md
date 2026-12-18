@@ -115,23 +115,23 @@ The application is five Java programs on a shared library, plus one PostgreSQL d
 
 ### 2.3. Firewalls and Secure Channels (D3)
 
-**Permitted communications.** Server application interfaces use default-deny iptables rules, saved with `netfilter-persistent`. The Internal Firewall forwards only UI-to-Auth and UI-to-Case Manager traffic listed below; its `FORWARD` policy is DROP. Server rules restrict the remaining flows to their designated callers and established replies. Other new application connections are blocked.
+**Permitted communications.** Server `INPUT` and `OUTPUT` policies are ACCEPT. Explicit DROP rules block unlisted traffic on application interfaces. The Internal Firewall forwards only the UI connections to Auth and Case Manager below and their established replies. Its `FORWARD` policy is DROP. Rules persist through `netfilter-persistent`.
 
 | Flow | From to | Protocol | Protection |
 | -------------- | ------------------------------ | -------------- | ------------------------------------------ |
-| Employee access | employee to UI (10.10.10.11; inside the tunnel 10.10.90.1) | UDP 51820, then TCP 443 inside it | WireGuard, then mutual TLS 1.3, then the login |
-| UI to servers | UI 10.10.20.11 to Auth 10.10.40.11 and to the Case Manager 10.10.50.12 | TCP 443 | mutual TLS 1.3; each accepts only the UI's certificate |
+| Employee access | Employee to UI (10.10.10.11, tunnel 10.10.90.1) | UDP 51820, then TCP 443 | WireGuard, mTLS and employee login |
+| UI to servers | UI 10.10.20.11 to Auth 10.10.40.11 and Case Manager 10.10.50.12 | TCP 443 | mTLS and UI identity check |
 | Database | Case Manager to 10.10.50.22 | TCP 5432 | TLS 1.3, server certificate verified, SCRAM password; only that role and address |
-| Keys | Case Manager to Key Vault 10.10.50.32 | TCP 443 | mutual TLS 1.3; accepts only the Case Manager's certificate |
+| Keys | Case Manager to Key Vault 10.10.50.32 | TCP 443 | mTLS and Case Manager identity check |
 
-**Secure channels.** The VPN authenticates the *device*: the two WireGuard peers know each other's public key and accept packets only from the other's tunnel address. Inside the tunnel, mutual TLS authenticates the *program*, and the login and signed actions authenticate the *person*. Internal Firewall INPUT/OUTPUT drops traffic on its three application interfaces; IPv6 application traffic and forwarding are blocked.
+**Secure channels.** WireGuard protects the Employee-to-UI hop. Peers authenticate with static public keys and derive fresh session keys during the handshake. Java endpoints use mutual TLS 1.2 or 1.3. The UI requires an Infra CA client certificate. Employee login requires a password and a signed challenge. The Internal Firewall blocks local traffic on its application interfaces and IPv6 forwarding.
 
 **Cryptographic keys.**
 
 | Key | Generated | Distributed | Stored | Validated |
 | --------------- | ------------------- | -------------------- | --------------------------- | ------------------- |
 | WireGuard pairs | `wg genkey` on each end | only public keys, by a script on the host | `/etc/wireguard`, mode 600 | each peer knows the other's public key |
-| Infra CA and machine TLS keys | RSA-3072, on the host (the employee machine makes its own key) | each machine gets only its own key and certificate; the CA key never leaves the host | `/etc/crimebytelab/tls`, service user only | chain to the Infra CA, validity, names, the one expected caller |
+| Infra CA and machine TLS keys | RSA-3072, on the host (the employee machine makes its own key) | each machine gets only its own key and certificate; the CA key never leaves the host | `/etc/crimebytelab/tls`, service user only | chain to the Infra CA, validity, names and service identity where required |
 | Employee CA and signing keys | RSA-3072, on the host; for signing only | `signing.p12` to the employee's machine | the employee's machine | chain, validity, signing use, user id, not revoked |
 | Token key pair | RSA-3072, on the host | private key to Auth, public key to the Case Manager | Auth, mode 640 | signature, issuer, audience, expiry |
 
@@ -199,34 +199,28 @@ VM checks covered dependency outages (502/500), systemd recovery from Java crash
 
 ## 3. Discussion
 
-**What the prototype achieves.** The evidence is encrypted at rest under one key per case, and those keys are stored only wrapped by a key-encryption key on a separate machine, so a copy of the disk, the database or a backup reveals no evidence content (case titles and file names are stored in clear), and one case's key opens no other case. Every read of an item re-checks its encryption tag, its hash, its size and the HMAC of its record, so a changed or moved file or a changed record is detected and never handed out. Access follows least privilege: examiners reach only the cases they are assigned to, and the check is made in the database on every request. Every request is authenticated three times, by the VPN (the device), mutual TLS (the program) and the login (the person), and every action that changes something is signed with the employee's own key, which gives non-repudiation and means a stolen session can read but cannot act. Every request with a valid token, refusals included, is written to an append-only, hash-chained audit log, with signed actions and custody events kept as proof.
+**What the prototype achieves.** The prototype isolates case keys, enforces assignments and verifies evidence before release. Signed statements and custody records document who submitted or retrieved each item.
 
-**Attacks.** The system protects against the following types of attack:
+**Attacks and controls.**
 
-- **Eavesdropping and man-in-the-middle:** all traffic runs inside WireGuard and mutual TLS 1.3, and each server accepts only the certificate of its one expected caller.
-- **Server and client impersonation:** every machine and program proves its identity with a certificate issued by our own CA before any data is exchanged.
-- **Stolen or guessed passwords:** a login needs both the password and a signature over a one-time challenge with the employee's private key.
-- **Session hijacking:** the client holds only an opaque cookie, the tokens stay on the UI server, and a stolen session cannot perform actions because they require the employee's signature.
-- **Replay:** login challenges are single-use, refresh tokens are single-use, and signed actions carry a nonce and a timestamp, so a recorded request sent again is refused.
-- **Request forgery and tampering:** a signed action is bound to its case, item, file hash and signer, so a changed or redirected request fails verification.
-- **Unauthorised access and privilege escalation:** role-based access with per-case assignment, checked in the database on every request, keeps examiners out of cases they are not assigned to.
-- **Theft of disks, database dumps or backups:** evidence is encrypted with a per-case key, stored only wrapped by a key-encryption key held on a separate machine.
-- **Evidence tampering and substitution:** AES-GCM with the case, item and hash as additional data, plus the record HMAC, detects a changed byte, a changed record or a file moved to another item or case.
-- **Repudiation:** sensitive actions are signed with the employee's own key and recorded, so they cannot later be denied.
-- **Audit log tampering by the application:** the log is append-only (no update or delete rights, enforced by a trigger) and hash-chained.
-- **Lateral movement after a compromise:** network segmentation and default-deny firewalls limit what a compromised machine can reach, and the evidence, its keys and its database sit in the most protected network.
-- **External network access and scanning:** only the WireGuard port is exposed to the employee network; everything else is dropped.
-- **Compromised accounts or keys:** a manager can disable an account or revoke a signing certificate, which ends open sessions immediately and survives restarts.
+- **Eavesdropping and man-in-the-middle.** WireGuard covers the Employee-to-UI hop. Java services use mTLS 1.2 or 1.3. PostgreSQL uses server-authenticated TLS 1.3 and SCRAM-SHA-256.
+- **Server and client impersonation.** Java endpoints verify Infra CA certificates. Auth and Case Manager check the UI's identity on protected requests. The Vault checks the Case Manager's identity.
+- **Stolen or guessed passwords.** Login also requires the employee's signature on a server challenge.
+- **Session hijacking.** The UI keeps JWTs and refresh tokens. A stolen opaque cookie may allow reads or manager-only case creation. Assignments and evidence transfers still require signatures.
+- **Replay.** Login challenges are single-use. Signed actions include a timestamp and nonce. Reusing a refresh token revokes its entire family.
+- **Request forgery and tampering.** Changing the case, filename, size or digest in a signed upload invalidates the employee's signature.
+- **Unauthorised access and privilege escalation.** The Case Manager checks roles and database assignments. Examiners receive HTTP 403 for both unknown and unassigned cases.
+- **Theft of disks, database dumps or backups.** Evidence stays encrypted if the Vault's wrapping key is kept separate. Titles and filenames remain visible.
+- **Evidence tampering and substitution.** AES-GCM binds files to case IDs, item IDs and hashes. Downloads require valid tags, hashes, sizes and record HMACs.
+- **Repudiation.** Stored statements, certificates and signatures let reviewers verify which key signed each recorded action.
+- **Audit log tampering by the application.** Database grants and triggers prevent edits and deletions. Hash links allow consistency checks.
+- **Lateral movement after a compromise.** The firewall permits the UI to reach only Auth and Case Manager on TCP 443. Local rules restrict database and Vault access to the Case Manager.
+- **External network access and scanning.** Only WireGuard (UDP 51820) accepts incoming traffic on the UI's external interface.
+- **Compromised accounts or keys.** Disabling accounts or revoking personal signing certificates ends affected sessions and survives restarts. TLS certificates have a separate lifecycle.
 
-**Simplifications.** Because of limited time and resources, and because this is a prototype without the infrastructure of a real laboratory, some parts were simplified:
+**Simplifications.** The Vault holds its wrapping key in a file. The administrator generates employee signing keys and distributes WireGuard public keys. UI sessions live in memory. Auth defines demo accounts in code and persists revocations and disabled accounts in a file. The prototype detects evidence changes but assumes write-once storage for originals.
 
-- The Key Vault is a small service standing in for a real key-management product, with its key-encryption key in a file.
-- The UI server and the Auth server have no databases of their own: the Session Store and the Corporate database of the initial design were dropped, and their data is kept inside the applications themselves (sessions in the UI server's memory; accounts, disabled accounts and revoked certificates in the Auth server's memory and a small file).
-- The VPN (WireGuard) keys are not negotiated: we assume each machine already holds its own key pair and its peers' public keys.
-- The employees' signing keys are generated on the administrator's machine instead of on their own devices or smart cards.
-- We assume the original evidence sits on write-once storage: the prototype detects a changed file but does not prevent the change.
-
-**Limits.** The audit log's hash chain has no key, so a database superuser could rewrite it consistently; signing the latest hash periodically, or copying it to another machine, would close this. Signing certificates are accepted on the Employee CA's word alone, without a list of each employee's enrolled certificate, so a compromised CA could issue a certificate that would be trusted. One manager holds every administrative power, with no second person needed to approve. Each service runs as a single instance, so a crash interrupts it until systemd restarts it, and the machines rely on the hypervisor to keep their clocks in step, which the token and signature checks depend on.
+**Limits.** A database superuser could rewrite the unkeyed audit chain. An independently stored signed checkpoint would help detect such changes. A compromised Employee CA could issue trusted signing certificates because the services do not pin individual certificates. One manager can approve sensitive actions alone. Each service runs on one VM, and token and signature checks depend on synchronised clocks.
 
 ---
 

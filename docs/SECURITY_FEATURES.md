@@ -8,12 +8,12 @@ Details and reasons are in [NETWORK_CONSIDERATIONS.md](NETWORK_CONSIDERATIONS.md
 ## 0. Connecting to the system (before any command)
 
 - Access only through the **WireGuard VPN**: the UI server exposes only UDP/51820 on the external network
-- VPN authenticates the **device**: each peer knows the other's public key and accepts only its tunnel address
+- The Employee and UI exchange static WireGuard public keys during setup. The [WireGuard handshake](https://www.wireguard.com/protocol/) authenticates the peers and derives fresh session keys.
 - Device private key generated on the device itself, never leaves it (`/etc/wireguard`, mode 600)
 - Inside the tunnel, only Employee → UI on TCP/443 is accepted (no SSH, no HTTP, no transit to internal servers)
 - **Mutual TLS** (TLS 1.3, TLS 1.2 allowed) with the UI server: the client must present a certificate from the Infra CA, or the handshake is refused (`certificate_required`)
 - UI server listens only on the tunnel address (`10.10.90.1:443`), not on the external IP
-- Three layers of authentication: VPN = device, mTLS = program, login = person
+- WireGuard authenticates the VPN peer. Mutual TLS verifies the endpoints' certificates and possession of their private keys. Login authenticates the employee with a password and a signed challenge.
 
 ## 1. Login
 
@@ -70,8 +70,8 @@ Details and reasons are in [NETWORK_CONSIDERATIONS.md](NETWORK_CONSIDERATIONS.md
 
 - **Role-based access, deny by default**: every route declares its role (`manager` or `examiner`); examiners reach only the cases assigned to them, and the assignment is checked in the database on every request
 - **No enumeration**: an examiner gets the same 403 for a case that is not theirs and for one that does not exist
-- **Signed actions**: every command that changes something, or takes evidence out, is signed on the employee's machine with their own private key. The server checks the signer, certificate, freshness (5 min) and a single-use nonce. A stolen session can read but cannot act, and the signature gives **non-repudiation**
-- **Signed proof is kept**: statement, signature and certificate are stored with the action, in the same transaction
+- **Signed actions** cover case assignment and removal, evidence uploads and downloads, account disabling and enabling, and signing-certificate revocation. The server checks the signer, certificate, timestamp (five-minute window) and single-use nonce. A session alone can authorise other operations, including case creation by a manager.
+- **Signed proof** for signed case operations is stored with the action in the same database transaction. It includes the statement, signature and signing certificate.
 - **Audit log**: every request with a valid token, refusals included, is recorded with the user and the real client address. The log is **append-only** and **hash-chained**, and only managers can read it
 - **Chain of custody**: each evidence handover is recorded and points at its signed statement
 - **Integrity on every read**: evidence is checked (hash, size, encryption tag, record HMAC) before it is released; if any check fails, it is not sent
@@ -158,14 +158,14 @@ In short: from "whoever has the file has the key forever" to "the key can only b
 
 ### Network
 - 7 VMs on 4 isolated networks; every path between UI, Auth and Case Manager goes through the **internal firewall**
-- **Default-deny iptables** on every server (INPUT/OUTPUT), internal firewall `FORWARD` policy DROP
+- Server `INPUT` and `OUTPUT` policies are `ACCEPT`. Explicit `DROP` rules on application interfaces block traffic outside the allowed flows. The internal firewall uses a `DROP` policy for `FORWARD`.
 - Only the listed flows allowed: Employee→UI (VPN), UI→Auth, UI→Case Manager, Case Manager→DB, Case Manager→Key Vault
 - **IPv6** application traffic and forwarding blocked
 - Firewall rules persist across reboots (`netfilter-persistent`)
 
 ### Internal channels
-- **Mutual TLS** on every Java link; each server accepts **only one caller certificate** (Auth and Case Manager: the UI server; Key Vault: the Case Manager)
-- **PostgreSQL**: server certificate verified (`verify-full`), connections only from the Case Manager's address
+- **Mutual TLS** on Java HTTPS connections supports TLS 1.2 and 1.3. The UI requires a valid Infra CA client certificate. For protected operations, Auth and Case Manager also check that the caller's certificate identifies the UI. The Key Vault checks for the Case Manager's identity.
+- **PostgreSQL** uses TLS 1.3 with server certificate and hostname verification (`verify-full`). The Case Manager authenticates with SCRAM-SHA-256 from its designated address.
 
 ### PKI and keys
 - Two separate CAs: **Infra CA** (machines) and **Employee CA** (people); employee certificates are for **signing only**
