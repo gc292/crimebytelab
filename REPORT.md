@@ -199,6 +199,23 @@ VM checks covered dependency outages (502/500), systemd recovery from Java crash
 
 **What the prototype achieves.** The evidence is encrypted at rest under one key per case, and those keys are stored only wrapped by a key-encryption key on a separate machine, so a copy of the disk, the database or a backup reveals no evidence content (case titles and file names are stored in clear), and one case's key opens no other case. Every read of an item re-checks its encryption tag, its hash, its size and the HMAC of its record, so a changed or moved file or a changed record is detected and never handed out. Access follows least privilege: examiners reach only the cases they are assigned to, and the check is made in the database on every request. Every request is authenticated three times, by the VPN (the device), mutual TLS (the program) and the login (the person), and every action that changes something is signed with the employee's own key, which gives non-repudiation and means a stolen session can read but cannot act. Every request with a valid token, refusals included, is written to an append-only, hash-chained audit log, with signed actions and custody events kept as proof.
 
+**Attacks.** The system protects against the following types of attack:
+
+- **Eavesdropping and man-in-the-middle:** all traffic runs inside WireGuard and mutual TLS 1.3, and each server accepts only the certificate of its one expected caller.
+- **Server and client impersonation:** every machine and program proves its identity with a certificate issued by our own CA before any data is exchanged.
+- **Stolen or guessed passwords:** a login needs both the password and a signature over a one-time challenge with the employee's private key.
+- **Session hijacking:** the client holds only an opaque cookie, the tokens stay on the UI server, and a stolen session cannot perform actions because they require the employee's signature.
+- **Replay:** login challenges are single-use, refresh tokens are single-use, and signed actions carry a nonce and a timestamp, so a recorded request sent again is refused.
+- **Request forgery and tampering:** a signed action is bound to its case, item, file hash and signer, so a changed or redirected request fails verification.
+- **Unauthorised access and privilege escalation:** role-based access with per-case assignment, checked in the database on every request, keeps examiners out of cases they are not assigned to.
+- **Theft of disks, database dumps or backups:** evidence is encrypted with a per-case key, stored only wrapped by a key-encryption key held on a separate machine.
+- **Evidence tampering and substitution:** AES-GCM with the case, item and hash as additional data, plus the record HMAC, detects a changed byte, a changed record or a file moved to another item or case.
+- **Repudiation:** sensitive actions are signed with the employee's own key and recorded, so they cannot later be denied.
+- **Audit log tampering by the application:** the log is append-only (no update or delete rights, enforced by a trigger) and hash-chained.
+- **Lateral movement after a compromise:** network segmentation and default-deny firewalls limit what a compromised machine can reach, and the evidence, its keys and its database sit in the most protected network.
+- **External network access and scanning:** only the WireGuard port is exposed to the employee network; everything else is dropped.
+- **Compromised accounts or keys:** a manager can disable an account or revoke a signing certificate, which ends open sessions immediately and survives restarts.
+
 **Simplifications.** Because of limited time and resources, and because this is a prototype without the infrastructure of a real laboratory, some parts were simplified:
 
 - The Key Vault is a small service standing in for a real key-management product, with its key-encryption key in a file.
