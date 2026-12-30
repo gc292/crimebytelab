@@ -1,5 +1,9 @@
 # CrimeByteLab
 
+![Java 21](https://img.shields.io/badge/Java-21-B54A21)
+![Javalin 7.3](https://img.shields.io/badge/Javalin-7.3-355C91)
+![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-336791)
+
 A Java system for managing digital evidence in forensic investigations.
 Managers create cases and assign examiners. Examiners can retrieve evidence
 for their assigned cases and verify that the downloaded files match the originals.
