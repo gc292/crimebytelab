@@ -128,9 +128,9 @@ tests cover multipart size errors.
 See the [validation record](../docs/NETWORK_CONSIDERATIONS.md#authentication-sessions-and-upload-boundaries)
 for the results and limits. These manual VM checks are not part of `tests/run.sh`.
 
-### Fresh README installation
+### Fresh VM installation
 
-The README's Installation, Run and Employee CLI commands passed on seven fresh libvirt VMs with independent PKI.
+The [setup guide](../docs/setup.md) Installation, Run and Employee CLI commands passed on seven fresh libvirt VMs with independent PKI.
 The clean build passed 41 unit tests. HTTPS with/without a client certificate behaved as expected, and the Employee
 CLI completed case creation, signed upload, assignment, examiner download, byte equality, integrity and audit checks.
 Charlie was refused before assignment and accepted afterwards. Firefox was absent. See the

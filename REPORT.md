@@ -1,12 +1,12 @@
-# T58 CrimeByteLab Project Report
+# CrimeByteLab System Design
 
 ## 1. Design
 
 ### 1.1. Business Model
 
-![Business Model Diagram](resources/SIRS_Business_Model_Diagram.drawio.png){height=39%}
+![Business Model Diagram](resources/Business_Model_Diagram.drawio.png)
 
-[XML file](resources/SIRS_Business_Model_Diagram.drawio.xml)
+[XML file](resources/Business_Model_Diagram.drawio.xml)
 
 ### 1.2. Security Policy
 
@@ -22,7 +22,7 @@
 
 ### 1.3. System Architecture
 
-![System Architecture Diagram](resources/System%20Diagram.drawio.png){width=100% height=80%}
+![System Architecture Diagram](resources/System%20Diagram.drawio.png)
 
 [XML file](resources/System%20Diagram.drawio.xml)
 
@@ -61,7 +61,7 @@ Certificates bind each entity and server to a verifiable public key; mutual auth
 
 ### 1.5. Technology Definition
 
-![Technology Definition Diagram](resources/Technology_Definition_Diagram.png){height=46%}
+![Technology Definition Diagram](resources/Technology_Definition_Diagram.png)
 
 [XML file](resources/Technology_Definition_Diagram.xml)
 
@@ -81,11 +81,11 @@ The diagram shows the initial full-scenario proposal. The deployed subset uses t
 
 ## 2. Prototype
 
-### 2.1. Virtualized Machines and Networks (D1)
+### 2.1. Virtualized Machines and Networks
 
 The prototype is seven Ubuntu Server 24.04 virtual machines, created by Vagrant from `infra/topology.yml`. Four isolated /24 networks join them. Only the internal firewall is on more than one internal network, so every path between the UI, the Auth server and the Case Manager passes through it.
 
-![Application network topology](resources/network/topology.png){width=99%}
+![Application network topology](resources/network/topology.png)
 
 | Machine | Networks and addresses | Size |
 | ------------------------------ | ------------------------------------------------------ | ---------------- |
@@ -99,7 +99,7 @@ The prototype is seven Ubuntu Server 24.04 virtual machines, created by Vagrant 
 
 Employees reach the UI server only through a WireGuard tunnel (10.10.90.0/24), described in section 2.3.
 
-### 2.2. Application and Database Services (D2)
+### 2.2. Application and Database Services
 
 The application is five Java programs on a shared library, plus one PostgreSQL database. Each Java server is an unprivileged systemd service on TCP/443 with mutual TLS. Tests negotiated TLS 1.3; Java also enables TLS 1.2.
 
@@ -113,7 +113,7 @@ The application is five Java programs on a shared library, plus one PostgreSQL d
 
 **Database.** One PostgreSQL 16 database (`cases`) with eight tables, from the cases (each with its wrapped key) to the audit log. The Case Manager connects over TLS 1.3 with a SCRAM password, only from its own address, as a role with just the rights it needs. The evidence, integrity, signed-action, custody and audit tables are append-only (no update or delete right, and a trigger refuses both), and each audit row carries the hash of the previous one.
 
-### 2.3. Firewalls and Secure Channels (D3)
+### 2.3. Firewalls and Secure Channels
 
 **Permitted communications.** Server `INPUT` and `OUTPUT` policies are ACCEPT. Explicit DROP rules block unlisted traffic on application interfaces. The Internal Firewall forwards only the UI connections to Auth and Case Manager below and their established replies. Its `FORWARD` policy is DROP. Rules persist through `netfilter-persistent`.
 
@@ -137,7 +137,7 @@ The application is five Java programs on a shared library, plus one PostgreSQL d
 
 The key-encryption key and the record HMAC key are described in section 2.4. The database password is generated once on the host, set in PostgreSQL as a SCRAM hash and written to the Case Manager's settings file with restricted permissions. Session cookies and refresh tokens are random 256-bit values and only their SHA-256 is stored.
 
-### 2.4. Custom Cryptographic Protocol (D4)
+### 2.4. Custom Cryptographic Protocol
 
 **Problem and trust.** Evidence must remain confidential if the file store or database is copied. Each case has an independent AES-256 data key (DEK). The Employee and UI handle plaintext over mTLS. Only the Case Manager can call the Key Vault. Both process plaintext DEKs. The host generates the Vault's AES-256 wrapping key (KEK) and the Case Manager's separate record HMAC key. Section 2.3 describes authentication keys.
 
@@ -159,7 +159,7 @@ Download: CM -> KV : {DEK}KEK;  KV : decrypts {DEK}KEK with KEK;
 
 On signed `evidence_download`, the Case Manager unwraps the DEK and checks the tag, hash, size and HMAC before release. An authenticated `check-evidence` needs no signature and returns no file.
 
-### 2.5. Demonstration Tests (D5)
+### 2.5. Demonstration Tests
 
 `tests/run.sh` runs the 41 unit tests and local end-to-end script. Separate VPN-based VM checks and build hashes are documented in [the validation record](docs/NETWORK_CONSIDERATIONS.md#deployment-recovery-and-ipv6-validation).
 
@@ -199,7 +199,3 @@ VM checks covered dependency outages (502/500), systemd recovery from Java crash
 **Simplifications.** The Vault holds its wrapping key in a file. The administrator generates employee signing keys and distributes WireGuard public keys. UI sessions live in memory. Auth defines demo accounts in code and persists revocations and disabled accounts in a file. The prototype detects evidence changes but assumes write-once storage for originals.
 
 **Limits.** A database superuser could rewrite the unkeyed audit chain. An independently stored signed checkpoint would help detect such changes. A compromised Employee CA could issue trusted signing certificates because the services do not pin individual certificates. One manager can approve sensitive actions alone. Each service runs on one VM, and token and signature checks depend on synchronised clocks.
-
----
-
-**END OF REPORT**

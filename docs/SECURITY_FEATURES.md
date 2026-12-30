@@ -125,35 +125,6 @@ Details and reasons are in [NETWORK_CONSIDERATIONS.md](NETWORK_CONSIDERATIONS.md
 
 **Limits (prototype).** The KEK is a file on the Vault (a real deployment would use an HSM or a KMS). The Case Manager and the Vault both see plaintext DEKs in memory. Case titles and file names are stored in clear.
 
-### Production: HashiCorp Vault and HSM
-
-The Key Vault is a simplified stand-in for a production key-management product. In production it would be a **HashiCorp Vault** instance, with its master key kept in an **HSM**.
-
-- **HSM (Hardware Security Module)**: tamper-resistant hardware that generates and uses keys inside itself; the key never leaves the device, and it erases its keys if tampered with (FIPS 140-2/3 certified, PKCS#11 interface)
-- **KMS (Key Management Service)**: a service that stores keys and performs operations on them through an API, with access policies, audit and rotation (e.g. AWS KMS, Google Cloud KMS); usually backed by HSMs
-- **HashiCorp Vault**: software that acts as our own KMS, and can keep its master key in an HSM or a cloud KMS (auto-unseal)
-
-What HashiCorp Vault adds over the prototype (through its Transit engine, which wraps and unwraps keys):
-
-- **The KEK can't be exported**: it is created inside Vault, and the Case Manager can only send wrap and unwrap requests; no one gets the raw key
-- **Sealed at rest, unsealed by several people**: storage is encrypted, and unsealing needs a quorum of key-holders (e.g. 3 of 5, Shamir's secret sharing), so no single admin can unlock it
-- **Least privilege**: the Case Manager authenticates with its TLS certificate, and its policy allows only wrapping and unwrapping with the `cases` key, never reading, exporting or rotating it
-- **Audit**: every use of the key is logged; unusual activity can be detected, and the Case Manager's access cut off immediately
-- **Key rotation**: KEK versions; `rewrap` moves stored DEKs to the new version without exposing them
-- **Short-lived credentials**: expiring tokens, and temporary database credentials instead of a fixed password
-- **Availability**: replication and backups, instead of a single Vault machine
-
-| Attacker gets… | Prototype (`kek.bin`) | HashiCorp Vault with an HSM |
-| --- | --- | --- |
-| A disk or a backup | KEK stolen | Useless: encrypted and sealed |
-| Root on the Vault machine | KEK copied, usable forever, offline | Can only use the key while present, logged and revocable; can't copy it |
-| A compromised Case Manager | Can unwrap any case key | Same, but every unwrap is logged and access can be cut off |
-| One rogue admin | Has the key | Needs other key-holders to unseal |
-
-In short: from "whoever has the file has the key forever" to "the key can only be used through a controlled, logged interface, and can't be copied". The same applies to the employees' signing keys (smart cards or USB tokens, so they can't be copied, which makes non-repudiation real) and to the CA keys (an offline HSM).
-
----
-
 ## Always on (infrastructure)
 
 ### Network

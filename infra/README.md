@@ -114,7 +114,7 @@ The certificate tools are in [ca/](ca). The Employee CA signs the certificates o
 
 ## Java service preparation
 
-`make servers` runs [servers.yml](servers.yml). It needs `make distribute-certs` and `make databases` first: it stops unless the certificates were distributed and the database password exists, and it ends by checking that the database answers over TLS. It creates the service account and data directories, sets file permissions and writes `/etc/crimebytelab/service.env`. It does not deploy or start the Auth, Case Manager or Vault JARs: upload each to `/home/vagrant/<machine>.jar` (Setup step 6 in the [README](../README.md)), then run its `config/<machine>/deploy.sh`. The UI has a separate [HTTPS setup script](config/employee-ui-server/https.sh) and systemd unit.
+`make servers` runs [servers.yml](servers.yml). It needs `make distribute-certs` and `make databases` first: it stops unless the certificates were distributed and the database password exists, and it ends by checking that the database answers over TLS. It creates the service account and data directories, sets file permissions and writes `/etc/crimebytelab/service.env`. It does not deploy or start the Auth, Case Manager or Vault JARs: upload each to `/home/vagrant/<machine>.jar` (Setup step 6 in the [setup guide](../docs/setup.md#setup)), then run its `config/<machine>/deploy.sh`. The UI has a separate [HTTPS setup script](config/employee-ui-server/https.sh) and systemd unit.
 
 The database name and application role are defined in [database-config.yml](database-config.yml); VM addresses stay in [topology.yml](topology.yml).
 
@@ -139,6 +139,6 @@ The rules and forwarding settings survived reboot; the Java UI service restarted
 
 ## Java services
 
-Follow the [Employee CLI instructions](../README.md#employee-cli). Generated host credentials stay in `pki/`, and service environment files containing passwords stay on their VMs.
+Follow the [Employee CLI instructions](../docs/setup.md#employee-cli). Generated host credentials stay in `pki/`, and service environment files containing passwords stay on their VMs.
 
 See the [communication matrix, diagram and Java validation results](../docs/NETWORK_CONSIDERATIONS.md).

@@ -1,7 +1,7 @@
 # Employee CLI
 
 Interactive command line used by employees. It talks only to the [Employee UI server](../employee-ui-server/README.md), over mutual TLS.
-See the [project README](../../README.md#employee-cli) for how to build, install and run it.
+See the [setup guide](../../docs/setup.md#employee-cli) for how to build, install and run it.
 
 ## Commands and API requests
 
@@ -69,7 +69,7 @@ The login, `assign-case`, `remove-case-access`, `upload-evidence`, `download-evi
 | `SIGNING_PASSWORD`   | asked for the first time a signature is needed                                                                                                                                       |
 | `SIGNING_DIR`        | for a test on one machine: a folder as in `pki/employees` (one sub-folder per user id, and `names.txt` saying which user name has which id); the key of the user who logs in is used |
 
-The request carries, besides its fields, `statement`, `signature` and `certificate` (base64). The key must belong to the logged-in user, or the CLI refuses to sign. See the [signed upload example](../../REPORT.md#24-custom-cryptographic-protocol-d4) and [security checks](../../docs/SECURITY_FEATURES.md).
+The request carries, besides its fields, `statement`, `signature` and `certificate` (base64). The key must belong to the logged-in user, or the CLI refuses to sign. See the [signed upload example](../../REPORT.md#24-custom-cryptographic-protocol) and [security checks](../../docs/SECURITY_FEATURES.md).
 
 ## Limitations
 
